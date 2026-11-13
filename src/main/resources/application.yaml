@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: Manga_v1
+  servlet:
+    multipart:
+      max-file-size: 10MB      # 单个文件上限，按需改
+      max-request-size: 20MB   # 整个请求上限，建议略大于文件上限
+  profiles:
+    active: local
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 0
+      timeout: 3s
+      connect-timeout: 3s
+  session:
+    # session 30 天过期 2592000秒 = 30*24*60*60
+    timeout: 2592000
+  mail:
+    host: smtp.qq.com
+    port: 587
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000   # 超时设置，防止线程卡死[citation:1]
+          timeout: 3000
+          writetimeout: 5000
+
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.lizi.manga_v1.entity
+  configuration:
+    map-underscore-to-camel-case: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  group-configs:
+    - group: default
+      paths-to-match: /**
+      packages-to-scan: com.lizi.manga_v1.controller
+
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn

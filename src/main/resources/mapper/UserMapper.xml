@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lizi.manga_v1.mapper.UserMapper">
+
+    <insert id="register" parameterType="com.lizi.manga_v1.entity.User" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO `user` (username, password, nickname, email, avatar, create_time, update_time)
+        VALUES (#{username}, #{password}, #{nickname}, #{email}, #{avatar}, #{createTime}, #{updateTime})
+    </insert>
+
+    <select id="getById" resultType="com.lizi.manga_v1.entity.User">
+        SELECT *
+        FROM `user`
+        WHERE id = #{id}
+    </select>
+
+    <select id="listUsers" resultType="com.lizi.manga_v1.entity.User">
+        SELECT *
+        FROM `user`
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (username LIKE CONCAT('%', #{keyword}, '%') OR nickname LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countUsers" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `user`
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (username LIKE CONCAT('%', #{keyword}, '%') OR nickname LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </select>
+
+    <update id="updateUser" parameterType="com.lizi.manga_v1.entity.User">
+        UPDATE `user`
+        <set>
+            <if test="nickname != null">nickname = #{nickname},</if>
+            <if test="email != null">email = #{email},</if>
+            <if test="role != null">role = #{role},</if>
+            <if test="status != null">status = #{status},</if>
+            update_time = #{updateTime}
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM `user` WHERE id = #{id}
+    </delete>
+
+</mapper>
