@@ -2,6 +2,7 @@ package com.lizi.manga_v1.service.impl;
 
 import cn.hutool.core.util.RandomUtil;
 import com.lizi.manga_v1.Exception.BusinessException;
+import com.lizi.manga_v1.common.ErrorCode;
 import com.lizi.manga_v1.mapper.UserMapper;
 import com.lizi.manga_v1.model.dto.EmailCodeDTO;
 import com.lizi.manga_v1.service.EmailService;
@@ -46,7 +47,7 @@ public class EmailServiceImpl implements EmailService {
         String realCode = stringRedisTemplate.opsForValue().get(key);
 
         if(realCode == null){
-           throw new BusinessException("验证码不存在或已过期");
+           throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "验证码不存在或已过期");
         }
 
         return realCode.equals(code);

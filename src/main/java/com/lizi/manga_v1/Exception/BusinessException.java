@@ -1,5 +1,6 @@
 package com.lizi.manga_v1.Exception;
 
+import com.lizi.manga_v1.common.ErrorCode;
 import lombok.Getter;
 
 /**
@@ -13,14 +14,6 @@ public class BusinessException extends RuntimeException {
      */
     private final Integer code;
 
-    /**
-     * 构造方法一：只传错误信息（最常用，默认状态码 500）
-     * @param message 错误信息
-     */
-    public BusinessException(String message) {
-        super(message); // 调用父类 RuntimeException 的构造方法
-        this.code = 500;
-    }
 
     /**
      * 构造方法二：传状态码和错误信息（适用于需要区分特定错误码的场景，比如 400 参数错误）
@@ -30,5 +23,22 @@ public class BusinessException extends RuntimeException {
     public BusinessException(Integer code, String message) {
         super(message);
         this.code = code;
+    }
+
+    /**
+     * 构造方法三：直接传错误码枚举，使用枚举自带的提示信息。
+     * @param errorCode 错误码枚举
+     */
+    public BusinessException(ErrorCode errorCode) {
+        this(errorCode.getCode(), errorCode.getMessage());
+    }
+
+    /**
+     * 构造方法四：传错误码枚举和自定义提示信息。
+     * @param errorCode 错误码枚举
+     * @param message 错误信息
+     */
+    public BusinessException(ErrorCode errorCode, String message) {
+        this(errorCode.getCode(), message);
     }
 }

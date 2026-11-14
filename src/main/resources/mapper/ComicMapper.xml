@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lizi.manga_v1.mapper.ComicMapper">
+
+    <insert id="add" parameterType="com.lizi.manga_v1.entity.Comic" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO `comic` (title,cover, total_chapters,sort,is_deleted, create_time, update_time)
+        VALUES (#{title}, #{cover}, #{totalChapters}, #{sort}, #{isDeleted}, #{createTime}, #{updateTime})
+    </insert>
+
+
+</mapper>

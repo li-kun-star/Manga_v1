@@ -92,7 +92,7 @@ public class UserServiceImpl implements UserService {
         User user = userMapper.CountIsExist(userLoginDTO.getUsername(), password);
 
         if (user == null) {
-            throw new BusinessException("账号或密码错误");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED.getCode(), "账号或密码错误");
         }
 
         //仅存轻量登录态 VO（不包含 password 等敏感字段）
@@ -114,7 +114,7 @@ public class UserServiceImpl implements UserService {
         Object userObject = request.getSession().getAttribute(USER_LOGIN_STATE);
 
         if (userObject == null) {
-            throw new BusinessException("用户未登录");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED.getCode(), "用户未登录");
         }
 
         request.getSession().invalidate();
@@ -155,13 +155,13 @@ public class UserServiceImpl implements UserService {
     private String uploadToS3(MultipartFile file) {
         // 1. 空校验
         if (file == null || file.isEmpty()) {
-            throw new BusinessException("文件为空");
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "文件为空");
         }
 
         // 2. 取原始文件名并做安全处理（可能为 null、可能带路径）
         String originalName = file.getOriginalFilename();
         if (originalName == null || !originalName.contains(".")) {
-            throw new BusinessException("文件名不合法");
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "文件名不合法");
         }
         // 去掉可能带上的路径（老浏览器会传 C:\xxx\a.jpg）
         originalName = new File(originalName).getName();
@@ -169,7 +169,7 @@ public class UserServiceImpl implements UserService {
 
         // 3. 类型校验
         if (!FILE_TYPE.contains(end)) {
-            throw new BusinessException("请上传图片类型文件");
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "请上传图片类型文件");
         }
 
         // 4. 生成新文件名（UUID + 后缀）
@@ -188,7 +188,8 @@ public class UserServiceImpl implements UserService {
                     RequestBody.fromInputStream(in, file.getSize())
             );
         } catch (IOException e) {
-            throw new BusinessException("头像上传失败：" + e.getMessage());
+            log.error("头像上传失败", e);
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "头像上传失败");
         }
 
         return url + "/" + bucket + "/" + fileName;

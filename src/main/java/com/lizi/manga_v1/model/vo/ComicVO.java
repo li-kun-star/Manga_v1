@@ -5,6 +5,7 @@ import lombok.Data;
 
 import java.io.Serializable;
 
+@Data
 public class ComicVO implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -23,8 +24,5 @@ public class ComicVO implements Serializable {
 
     /**排序字段---*/
     private Integer sort;
-
-    /**删除字段---*/
-    private Integer isDelete;
 
 }

@@ -1,8 +1,11 @@
 package com.lizi.manga_v1.entity;
 
+import lombok.Data;
+
 import java.time.LocalDateTime;
 
-public class comic {
+@Data
+public class Comic {
     /**ID 主键--*/
     private Long id;
 
@@ -16,10 +19,10 @@ public class comic {
     private Integer totalChapters;
 
     /**排序字段---*/
-    private Integer sort;
+    private Integer sort = 1;
 
     /**删除字段---*/
-    private Integer isDelete;
+    private Integer isDeleted = 0;
 
     /** 创建时间 */
     private LocalDateTime createTime;

@@ -2,6 +2,8 @@ package com.lizi.manga_v1.controller;
 
 
 
+import com.lizi.manga_v1.Exception.BusinessException;
+import com.lizi.manga_v1.common.ErrorCode;
 import com.lizi.manga_v1.common.PageResult;
 import com.lizi.manga_v1.common.Result;
 import com.lizi.manga_v1.model.dto.UserLoginDTO;
@@ -38,14 +40,14 @@ public class UserController {
         Integer count = emailService.getCount(userRegisterDTO.getEmail());
 
         if (count != null) {
-            return Result.fail("该邮箱已经被注册");
+            throw new BusinessException(ErrorCode.CONFLICT.getCode(), "该邮箱已经被注册");
         }
 
         //邮箱验证，验证成功放行注册
         boolean isPassed = emailService.check(userRegisterDTO.getEmail(), userRegisterDTO.getCode());
 
         if (!isPassed) {
-            return Result.fail("验证码错误");
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "验证码错误");
         }
 
         //邮箱校验通过，开始存入数据库
