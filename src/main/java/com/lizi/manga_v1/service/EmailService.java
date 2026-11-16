@@ -15,11 +15,4 @@ public interface EmailService {
      * @return
      */
     boolean sendCode(EmailCodeDTO emailCodeDTO);
-
-    /**
-     * 获取邮箱数量，用于校验邮箱是否已经存在
-     * @param email
-     * @return
-     */
-    Integer getCount(String email);
 }

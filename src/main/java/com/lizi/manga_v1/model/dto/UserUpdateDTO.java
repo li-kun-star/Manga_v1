@@ -6,10 +6,11 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 用户信息更新入参。
+ * 当前登录用户可自行修改的资料入参。
+ * 角色与状态属于管理权限，只能通过管理员接口修改。
  */
 @Data
-@Schema(description = "用户信息更新入参")
+@Schema(description = "用户资料更新入参")
 public class UserUpdateDTO {
 
     @Schema(description = "昵称", example = "栗子")
@@ -19,10 +20,4 @@ public class UserUpdateDTO {
     @Schema(description = "邮箱", example = "lizi@example.com")
     @Email(message = "邮箱格式不正确")
     private String email;
-
-    @Schema(description = "角色：1-普通用户", example = "1")
-    private Integer role;
-
-    @Schema(description = "状态：1-正常", example = "1")
-    private Integer status;
 }

@@ -18,4 +18,7 @@ public class ComicDTO {
 
     /**话数---*/
     private Integer totalChapters;
+
+    /**排序字段---*/
+    private Integer sort;
 }

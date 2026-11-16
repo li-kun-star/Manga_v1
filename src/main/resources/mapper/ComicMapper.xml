@@ -7,5 +7,29 @@
         VALUES (#{title}, #{cover}, #{totalChapters}, #{sort}, #{isDeleted}, #{createTime}, #{updateTime})
     </insert>
 
+    <select id="listComics" resultType="com.lizi.manga_v1.model.vo.ComicVO">
+        SELECT id, title, cover, total_chapters, sort
+        FROM `comic`
+        WHERE is_deleted = 0
+        <if test="keyword != null and keyword != ''">
+            AND title LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        <choose>
+            <when test="sortBy == 'chapters-desc'">ORDER BY total_chapters DESC, id ASC</when>
+            <when test="sortBy == 'chapters-asc'">ORDER BY total_chapters ASC, id ASC</when>
+            <when test="sortBy == 'title'">ORDER BY title ASC, id ASC</when>
+            <otherwise>ORDER BY id ASC</otherwise>
+        </choose>
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countComics" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `comic`
+        WHERE is_deleted = 0
+        <if test="keyword != null and keyword != ''">
+            AND title LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+    </select>
 
 </mapper>

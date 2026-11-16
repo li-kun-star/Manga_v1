@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lizi.manga_v1.mapper.FreehandCategoryMapper">
+
+    <insert id="add" parameterType="com.lizi.manga_v1.entity.Category" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO `category_freehand` (`name`)
+        VALUES (#{name})
+    </insert>
+
+    <select id="getById" resultType="com.lizi.manga_v1.entity.Category">
+        SELECT id, `name`
+        FROM `category_freehand`
+        WHERE id = #{id}
+    </select>
+
+    <select id="getByName" resultType="com.lizi.manga_v1.entity.Category">
+        SELECT id, `name`
+        FROM `category_freehand`
+        WHERE `name` = #{name}
+    </select>
+
+    <select id="listUsed" resultType="com.lizi.manga_v1.entity.Category">
+        SELECT c.id, c.`name`
+        FROM `category_freehand` c
+        WHERE EXISTS (SELECT 1 FROM `freehand` f WHERE f.category_id = c.id)
+        ORDER BY c.`name`
+    </select>
+
+    <select id="listAll" resultType="com.lizi.manga_v1.entity.Category">
+        SELECT id, `name`
+        FROM `category_freehand`
+        ORDER BY `name`
+    </select>
+
+    <update id="updateName">
+        UPDATE `category_freehand`
+        SET `name` = #{name}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM `category_freehand`
+        WHERE id = #{id}
+    </delete>
+
+</mapper>

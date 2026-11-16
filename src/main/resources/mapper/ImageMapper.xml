@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lizi.manga_v1.mapper.ImageMapper">
+
+    <insert id="add" parameterType="com.lizi.manga_v1.entity.Image" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO `image` (category_id, user_id, url)
+        VALUES (#{categoryId}, #{userId}, #{url})
+    </insert>
+
+    <select id="getById" resultType="com.lizi.manga_v1.entity.Image">
+        SELECT i.id, i.category_id, i.user_id, i.url, c.`name` AS category_name
+        FROM `image` i
+        JOIN `category_image` c ON c.id = i.category_id
+        WHERE i.id = #{id}
+    </select>
+
+    <select id="getByIdAndUserId" resultType="com.lizi.manga_v1.entity.Image">
+        SELECT i.id, i.category_id, i.user_id, i.url, c.`name` AS category_name
+        FROM `image` i
+        JOIN `category_image` c ON c.id = i.category_id
+        WHERE i.id = #{id}
+          AND i.user_id = #{userId}
+    </select>
+
+    <select id="list" resultType="com.lizi.manga_v1.entity.Image">
+        SELECT i.id, i.category_id, i.user_id, i.url, c.`name` AS category_name
+        FROM `image` i
+        JOIN `category_image` c ON c.id = i.category_id
+        <where>
+            <if test="categoryId != null">
+                i.category_id = #{categoryId}
+            </if>
+        </where>
+        ORDER BY i.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="count" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `image`
+        <where>
+            <if test="categoryId != null">
+                category_id = #{categoryId}
+            </if>
+        </where>
+    </select>
+
+    <select id="countByCategoryId" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `image`
+        WHERE category_id = #{categoryId}
+    </select>
+
+    <update id="updateCategory">
+        UPDATE `image`
+        SET category_id = #{categoryId}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+    </update>
+
+    <delete id="deleteByIdAndUserId">
+        DELETE FROM `image`
+        WHERE id = #{id}
+          AND user_id = #{userId}
+    </delete>
+
+</mapper>

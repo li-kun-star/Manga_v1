@@ -1,0 +1,30 @@
+package com.lizi.manga_v1.model.vo;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+
+/**
+ * 图片信息出参。
+ */
+@Data
+@Schema(description = "图片信息")
+public class ImageVO {
+
+    @Schema(description = "图片 ID")
+    private Long id;
+
+    @Schema(description = "类别 ID")
+    private Long categoryId;
+
+    @Schema(description = "类别名称")
+    private String category;
+
+    @Schema(description = "用户 ID")
+    private Long userId;
+
+    @Schema(description = "图片地址")
+    private String url;
+
+    @Schema(description = "上传用户信息")
+    private ImageUploaderVO uploader;
+}

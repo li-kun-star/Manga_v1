@@ -1,13 +1,11 @@
 package com.lizi.manga_v1.controller;
 
 
-
 import com.lizi.manga_v1.Exception.BusinessException;
+import com.lizi.manga_v1.annotation.RequireLogin;
 import com.lizi.manga_v1.common.ErrorCode;
-import com.lizi.manga_v1.common.PageResult;
 import com.lizi.manga_v1.common.Result;
 import com.lizi.manga_v1.model.dto.UserLoginDTO;
-import com.lizi.manga_v1.model.dto.UserQueryDTO;
 import com.lizi.manga_v1.model.dto.UserRegisterDTO;
 import com.lizi.manga_v1.model.dto.UserUpdateDTO;
 import com.lizi.manga_v1.model.vo.UserVO;
@@ -36,21 +34,14 @@ public class UserController {
      */
     @PostMapping("/register")
     public Result<Void> register(@Valid @RequestBody UserRegisterDTO userRegisterDTO) {
-        //验证邮箱是否已经存在
-        Integer count = emailService.getCount(userRegisterDTO.getEmail());
-
-        if (count != null) {
-            throw new BusinessException(ErrorCode.CONFLICT.getCode(), "该邮箱已经被注册");
-        }
-
-        //邮箱验证，验证成功放行注册
+        //邮箱验证，验证成功放行注册（验证码一次性使用）
         boolean isPassed = emailService.check(userRegisterDTO.getEmail(), userRegisterDTO.getCode());
 
         if (!isPassed) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "验证码错误");
         }
 
-        //邮箱校验通过，开始存入数据库
+        //邮箱校验通过，开始存入数据库（用户名/邮箱唯一性由 Service 统一校验）
         userService.register(userRegisterDTO);
 
         return Result.success();
@@ -73,6 +64,7 @@ public class UserController {
      * @param request
      * @return
      */
+    @RequireLogin
     @PostMapping("/logout")
     public Result<Boolean> logout(HttpServletRequest request) {
         Boolean result = userService.logout(request);
@@ -97,6 +89,7 @@ public class UserController {
      * @param request
      * @return
      */
+    @RequireLogin
     @PostMapping("/avatar")
     public Result<String> updateAvatar(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
         String address = userService.updateAvatar(file, request);
@@ -109,6 +102,7 @@ public class UserController {
      * @param request
      * @return
      */
+    @RequireLogin
     @GetMapping("/me")
     public Result<UserVO> getCurrentUser(HttpServletRequest request) {
         UserVO userVO = userService.getCurrentUser(request);
@@ -116,59 +110,27 @@ public class UserController {
     }
 
     /**
-     * 根据 ID 查询用户
+     * 根据 ID 查询用户（仅本人或管理员）
      * @param id
      * @return
      */
+    @RequireLogin
     @GetMapping("/{id}")
-    public Result<UserVO> getUserById(@PathVariable Long id) {
-        UserVO userVO = userService.getUserById(id);
+    public Result<UserVO> getUserById(@PathVariable Long id, HttpServletRequest request) {
+        UserVO userVO = userService.getUserById(id, request);
         return Result.success(userVO);
     }
 
     /**
-     * 分页查询用户列表
-     * @param queryDTO
-     * @return
-     */
-    @GetMapping("/list")
-    public Result<PageResult<UserVO>> listUsers(@Valid UserQueryDTO queryDTO) {
-        PageResult<UserVO> pageResult = userService.listUsers(queryDTO);
-        return Result.success(pageResult);
-    }
-
-    /**
-     * 根据 ID 更新用户信息
-     * @param id
-     * @param updateDTO
-     * @return
-     */
-    @PostMapping("/update/{id}")
-    public Result<Void> updateUser(@PathVariable Long id, @Valid @RequestBody UserUpdateDTO updateDTO) {
-        userService.updateUser(id, updateDTO);
-        return Result.success();
-    }
-
-    /**
-     * 更新当前登录用户信息
+     * 更新当前登录用户资料（仅昵称、邮箱）
      * @param updateDTO
      * @param request
      * @return
      */
+    @RequireLogin
     @PostMapping("/update/me")
     public Result<Void> updateCurrentUser(@Valid @RequestBody UserUpdateDTO updateDTO, HttpServletRequest request) {
         userService.updateCurrentUser(updateDTO, request);
-        return Result.success();
-    }
-
-    /**
-     * 根据 ID 删除用户
-     * @param id
-     * @return
-     */
-    @PostMapping("/delete/{id}")
-    public Result<Void> deleteUser(@PathVariable Long id) {
-        userService.deleteUser(id);
         return Result.success();
     }
 }

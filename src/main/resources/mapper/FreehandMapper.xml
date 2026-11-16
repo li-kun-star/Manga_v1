@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lizi.manga_v1.mapper.FreehandMapper">
+
+    <insert id="add" parameterType="com.lizi.manga_v1.entity.Freehand" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO `freehand` (category_id, user_id, url)
+        VALUES (#{categoryId}, #{userId}, #{url})
+    </insert>
+
+    <select id="getByIdAndUserId" resultType="com.lizi.manga_v1.entity.Freehand">
+        SELECT f.id, f.category_id, f.user_id, f.url, c.`name` AS category_name
+        FROM `freehand` f
+        JOIN `category_freehand` c ON c.id = f.category_id
+        WHERE f.id = #{id}
+          AND f.user_id = #{userId}
+    </select>
+
+    <select id="getById" resultType="com.lizi.manga_v1.entity.Freehand">
+        SELECT f.id, f.category_id, f.user_id, f.url, c.`name` AS category_name
+        FROM `freehand` f
+        JOIN `category_freehand` c ON c.id = f.category_id
+        WHERE f.id = #{id}
+    </select>
+
+    <select id="list" resultType="com.lizi.manga_v1.entity.Freehand">
+        SELECT f.id, f.category_id, f.user_id, f.url, c.`name` AS category_name
+        FROM `freehand` f
+        JOIN `category_freehand` c ON c.id = f.category_id
+        <where>
+            <if test="categoryId != null">
+                f.category_id = #{categoryId}
+            </if>
+        </where>
+        ORDER BY f.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="count" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `freehand`
+        <where>
+            <if test="categoryId != null">
+                category_id = #{categoryId}
+            </if>
+        </where>
+    </select>
+
+    <select id="countByCategoryId" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `freehand`
+        WHERE category_id = #{categoryId}
+    </select>
+
+    <update id="updateCategory">
+        UPDATE `freehand`
+        SET category_id = #{categoryId}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+    </update>
+
+    <delete id="deleteByIdAndUserId">
+        DELETE FROM `freehand`
+        WHERE id = #{id}
+          AND user_id = #{userId}
+    </delete>
+
+</mapper>

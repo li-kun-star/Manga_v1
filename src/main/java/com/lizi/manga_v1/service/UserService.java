@@ -1,9 +1,6 @@
 package com.lizi.manga_v1.service;
 
-
-import com.lizi.manga_v1.common.PageResult;
 import com.lizi.manga_v1.model.dto.UserLoginDTO;
-import com.lizi.manga_v1.model.dto.UserQueryDTO;
 import com.lizi.manga_v1.model.dto.UserRegisterDTO;
 import com.lizi.manga_v1.model.dto.UserUpdateDTO;
 import com.lizi.manga_v1.model.vo.UserVO;
@@ -59,36 +56,17 @@ public interface UserService {
     UserVO getCurrentUser(HttpServletRequest request);
 
     /**
-     * 根据 ID 查询用户
+     * 根据 ID 查询用户，仅本人或管理员可查看
      * @param id
+     * @param request
      * @return
      */
-    UserVO getUserById(Long id);
+    UserVO getUserById(Long id, HttpServletRequest request);
 
     /**
-     * 分页查询用户列表
-     * @param queryDTO
-     * @return
-     */
-    PageResult<UserVO> listUsers(UserQueryDTO queryDTO);
-
-    /**
-     * 根据 ID 更新用户信息
-     * @param id
-     * @param updateDTO
-     */
-    void updateUser(Long id, UserUpdateDTO updateDTO);
-
-    /**
-     * 更新当前登录用户信息
+     * 更新当前登录用户资料（仅昵称、邮箱）
      * @param updateDTO
      * @param request
      */
     void updateCurrentUser(UserUpdateDTO updateDTO, HttpServletRequest request);
-
-    /**
-     * 根据 ID 删除用户
-     * @param id
-     */
-    void deleteUser(Long id);
 }

@@ -1,12 +1,12 @@
 package com.lizi.manga_v1.mapper;
 
 import com.lizi.manga_v1.entity.User;
-import jakarta.validation.constraints.NotBlank;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
@@ -14,17 +14,25 @@ public interface UserMapper {
 
     void register(User user);
 
-    @Select("select 1 from user where email=#{email}")
-    Integer getEmailCount(String email);
+    @Select("SELECT 1 FROM `user` WHERE email = #{email} LIMIT 1")
+    Integer getEmailCount(@Param("email") String email);
 
-    @Select("SELECT * FROM user WHERE username = #{userName} and password = #{password}")
-    User CountIsExist(@NotBlank String userName, @NotBlank String password);
+    @Select("SELECT COUNT(*) FROM `user` WHERE username = #{username}")
+    Integer getUsernameCount(@Param("username") String username);
 
-    @Select("select password from user where username = #{userName}")
-    String getPassword(@NotBlank String userName);
+    @Select("SELECT COUNT(*) FROM `user` WHERE email = #{email} AND id <> #{id}")
+    Integer countEmailExcludingId(@Param("email") String email, @Param("id") Long id);
 
-    @Update("UPDATE user SET avatar = #{address}  WHERE id = #{userID}")
-    void uploadAvatar(String address, Long userID);
+    @Select("SELECT * FROM `user` WHERE username = #{username} LIMIT 1")
+    User getByUsername(@Param("username") String username);
+
+    @Update("UPDATE `user` SET avatar = #{address}, update_time = NOW() WHERE id = #{userID}")
+    void uploadAvatar(@Param("address") String address, @Param("userID") Long userID);
+
+    @Update("UPDATE `user` SET password = #{password}, update_time = #{updateTime} WHERE id = #{id}")
+    void updatePassword(@Param("id") Long id,
+                        @Param("password") String password,
+                        @Param("updateTime") LocalDateTime updateTime);
 
     User getById(Long id);
 

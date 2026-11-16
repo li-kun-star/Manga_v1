@@ -58,4 +58,54 @@ CREATE TABLE `comic_episode` (
 
 ```
 
-/comicID/ep_no/1~totalPage
+章节内容路径：`/comicID/ep_no/1~totalPage`
+
+## 图片类别表
+```sql
+CREATE TABLE `category_image` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(50) NOT NULL COMMENT '类别',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='类别表';
+```
+
+## 手绘图类别表
+```sql
+CREATE TABLE `category_freehand` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(50) NOT NULL COMMENT '类别',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='类别表';
+```
+
+## 图片表
+```sql
+CREATE TABLE `image` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `category_id` bigint NOT NULL COMMENT '类别ID',
+  `user_id` bigint NOT NULL COMMENT '用户ID',
+  `url` varchar(512) NOT NULL COMMENT '图片地址',
+  PRIMARY KEY (`id`),
+  KEY `idx_user_id` (`user_id`),
+  KEY `idx_category_id` (`category_id`),
+  CONSTRAINT `fk_image_category` FOREIGN KEY (`category_id`) REFERENCES `category_image` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='图片表';
+```
+
+## 手绘图表
+```sql
+CREATE TABLE `freehand` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `category_id` bigint NOT NULL COMMENT '类别ID',
+  `user_id` bigint NOT NULL COMMENT '用户ID',
+  `url` varchar(512) NOT NULL COMMENT '图片地址',
+  PRIMARY KEY (`id`),
+  KEY `idx_user_id` (`user_id`),
+  KEY `idx_category_id` (`category_id`),
+  CONSTRAINT `fk_freehand_category` FOREIGN KEY (`category_id`) REFERENCES `category_freehand` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='图片表';
+```
+
+> 类别字段改造迁移脚本见 `docs/db/20261115_category_refactor.sql`，执行前会备份 `image_bak_20261115`、`freehand_bak_20261115`。
