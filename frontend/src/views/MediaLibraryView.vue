@@ -14,6 +14,8 @@ import {
   validateImageFile
 } from '../api/media'
 import { toast } from '../composables/useToast'
+import ActivityBanner from '../components/ActivityBanner.vue'
+import { toggleLike } from '../api/like'
 import { useAuthStore } from '../stores/auth'
 import { createRequestGate } from '../utils/requestGate'
 
@@ -49,17 +51,25 @@ const CONFIG = {
 }
 
 const PAGE_SIZE = 12
+const SORT_OPTIONS = [
+  { value: 'latest', label: '最新' },
+  { value: 'likes', label: '最热' }
+]
 const config = computed(() => CONFIG[props.type] || CONFIG.image)
 const items = ref([])
 const total = ref(0)
 const pageNum = ref(1)
+const sort = ref('latest')
+const sortOpen = ref(false)
+const sortButton = ref(null)
+const sortMenu = ref(null)
 const loading = ref(true)
 const error = ref('')
 const categories = ref([])
 const activeCategoryId = ref(null)
 const broken = reactive({})
 
-const MAX_UPLOAD_COUNT = 20
+const MAX_UPLOAD_COUNT = 9
 const uploadOpen = ref(false)
 const uploadInput = ref(null)
 const uploadItems = ref([])
@@ -82,8 +92,11 @@ const detailId = ref(null)
 const detailItem = ref(null)
 const detailError = ref('')
 const detailLoading = ref(false)
+const likeBusy = ref(false)
+const likeError = ref('')
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
+const activeSortLabel = computed(() => SORT_OPTIONS.find((option) => option.value === sort.value)?.label || '最新')
 const modalOpen = computed(() => uploadOpen.value || detailOpen.value)
 const uploadDialog = ref(null)
 const detailDialog = ref(null)
@@ -102,7 +115,8 @@ async function load() {
     const data = await current.fetchList({
       categoryId: activeCategoryId.value || undefined,
       pageNum: pageNum.value,
-      pageSize: PAGE_SIZE
+      pageSize: PAGE_SIZE,
+      sort: sort.value
     })
     if (!isCurrent()) return
     items.value = data.list || []
@@ -138,6 +152,24 @@ function selectCategory(categoryId) {
   activeCategoryId.value = next
   pageNum.value = 1
   load()
+}
+
+function toggleSortMenu() {
+  sortOpen.value = !sortOpen.value
+}
+
+function selectSort(value) {
+  sortOpen.value = false
+  if (sort.value === value) return
+  sort.value = value
+  pageNum.value = 1
+  load()
+}
+
+function handleDocumentClick(event) {
+  if (!sortOpen.value) return
+  if (sortMenu.value?.contains(event.target) || sortButton.value?.contains(event.target)) return
+  sortOpen.value = false
 }
 
 function changePage(delta) {
@@ -189,7 +221,7 @@ function handleFiles(event) {
   uploadError.value = ''
   const remaining = MAX_UPLOAD_COUNT - uploadItems.value.length
   if (remaining <= 0) {
-    uploadError.value = `单次最多选择 ${MAX_UPLOAD_COUNT} 张图片`
+    uploadError.value = `单次最多选择 ${MAX_UPLOAD_COUNT} 张${config.value.noun}`
     return
   }
   const existing = new Set(uploadItems.value.map((item) => uploadKeyOf(item.file)))
@@ -213,7 +245,7 @@ function handleFiles(event) {
   const kept = accepted.slice(0, remaining)
   accepted.slice(remaining).forEach((item) => {
     URL.revokeObjectURL(item.preview)
-    problems.push(`${item.file.name}：超出单次 ${MAX_UPLOAD_COUNT} 张上限`)
+    problems.push(`${item.file.name}：超出单次 ${MAX_UPLOAD_COUNT} 张${config.value.noun}上限`)
   })
   if (kept.length) uploadItems.value.push(...kept)
   if (problems.length) {
@@ -233,7 +265,7 @@ function removeUploadItem(index) {
 async function submitUpload() {
   uploadError.value = ''
   if (!uploadItems.value.length) {
-    uploadError.value = '请选择要上传的图片'
+    uploadError.value = `请选择要上传的${config.value.noun}`
     return
   }
   let category
@@ -297,6 +329,8 @@ async function openDetail(id, event) {
   detailId.value = id
   detailItem.value = null
   detailError.value = ''
+  likeError.value = ''
+  likeBusy.value = false
   detailLoading.value = true
   detailOpen.value = true
   try {
@@ -314,6 +348,29 @@ function closeDetail() {
   detailGate.invalidate()
   detailOpen.value = false
   detailItem.value = null
+  likeError.value = ''
+  likeBusy.value = false
+}
+
+async function toggleDetailLike() {
+  const item = detailItem.value
+  if (!item || likeBusy.value) return
+  if (!auth.isLoggedIn) {
+    toast('请先登录', 'error')
+    await router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  likeBusy.value = true
+  likeError.value = ''
+  try {
+    const data = await toggleLike(props.type, item.id)
+    item.liked = data.liked
+    item.likeCount = data.likeCount
+  } catch (err) {
+    likeError.value = err.message
+  } finally {
+    likeBusy.value = false
+  }
 }
 
 function setBackgroundInert(inert) {
@@ -332,6 +389,10 @@ function getFocusable(dialog) {
 
 function handleKey(event) {
   if (event.key === 'Escape') {
+    if (sortOpen.value) {
+      sortOpen.value = false
+      return
+    }
     if (detailOpen.value) closeDetail()
     else if (uploadOpen.value) closeUpload()
     return
@@ -394,6 +455,7 @@ onMounted(() => {
   load()
   loadCategories()
   window.addEventListener('keydown', handleKey)
+  document.addEventListener('click', handleDocumentClick)
 })
 
 onBeforeUnmount(() => {
@@ -403,6 +465,7 @@ onBeforeUnmount(() => {
   setBackgroundInert(false)
   uploadItems.value.forEach((item) => URL.revokeObjectURL(item.preview))
   window.removeEventListener('keydown', handleKey)
+  document.removeEventListener('click', handleDocumentClick)
 })
 </script>
 
@@ -417,12 +480,42 @@ onBeforeUnmount(() => {
       <button type="button" class="btn btn--primary" @click="openUpload">上传{{ config.noun }}</button>
     </header>
 
+    <ActivityBanner v-if="props.type === 'freehand'" />
+
     <div class="media-toolbar">
       <div class="category-tabs" role="group" :aria-label="`按${config.noun}类别筛选`">
         <button type="button" class="category-tab" :class="{ 'is-active': !activeCategoryId }" :aria-pressed="!activeCategoryId" @click="selectCategory('')">全部</button>
         <button v-for="category in categories" :key="category.id" type="button" class="category-tab" :class="{ 'is-active': activeCategoryId === category.id }" :aria-pressed="activeCategoryId === category.id" @click="selectCategory(category.id)">{{ category.name }}</button>
       </div>
-      <span class="media-total">共 {{ total }} 张</span>
+      <div class="media-toolbar__meta">
+        <div class="sort-select">
+          <button
+            ref="sortButton"
+            type="button"
+            class="sort-btn"
+            :aria-expanded="sortOpen"
+            aria-haspopup="listbox"
+            aria-label="排序方式"
+            @click="toggleSortMenu"
+          >
+            {{ activeSortLabel }}
+            <span class="sort-btn__caret" :class="{ 'is-open': sortOpen }" aria-hidden="true">⌄</span>
+          </button>
+          <div v-if="sortOpen" ref="sortMenu" class="sort-menu" role="listbox" aria-label="排序方式">
+            <button
+              v-for="option in SORT_OPTIONS"
+              :key="option.value"
+              type="button"
+              class="sort-menu__item"
+              :class="{ 'is-active': sort === option.value }"
+              role="option"
+              :aria-selected="sort === option.value"
+              @click="selectSort(option.value)"
+            >{{ option.label }}</button>
+          </div>
+        </div>
+        <span class="media-total">共 {{ total }} 张</span>
+      </div>
     </div>
 
     <div v-if="loading" class="media-grid" aria-label="加载中">
@@ -484,8 +577,8 @@ onBeforeUnmount(() => {
           <form class="upload-form" @submit.prevent="submitUpload">
             <button type="button" class="upload-picker" :class="{ 'is-compact': uploadItems.length }" data-autofocus @click="uploadInput?.click()">
               <span>
-                <strong>{{ uploadItems.length ? '继续添加图片' : '选择本地图片（可多选）' }}</strong>
-                <small>jpg / jpeg / png / webp，单张 10MB 以内，最多 {{ MAX_UPLOAD_COUNT }} 张</small>
+                <strong>{{ uploadItems.length ? '继续添加图片' : '一次选择多张图片' }}</strong>
+                <small>jpg / jpeg / png / webp，单张 10MB 以内，最多 {{ MAX_UPLOAD_COUNT }} 张（已选 {{ uploadItems.length }} 张）</small>
               </span>
             </button>
             <input ref="uploadInput" type="file" class="sr-only" tabindex="-1" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" @change="handleFiles" />
@@ -549,7 +642,7 @@ onBeforeUnmount(() => {
             <div class="detail-image">
               <img :src="detailItem.url" :alt="`${config.noun} ${detailItem.id}`" />
             </div>
-            <div class="detail-info">
+            <div class="detail-info" :class="{ 'detail-info--no-uploader': !detailItem.uploader }">
               <span class="chip">NO.{{ String(detailItem.id).padStart(4, '0') }}</span>
               <div v-if="detailItem.uploader" class="uploader">
                 <img v-if="detailItem.uploader.avatar" :src="detailItem.uploader.avatar" alt="" />
@@ -560,6 +653,21 @@ onBeforeUnmount(() => {
                 <small>类别</small>
                 <strong>{{ detailItem.category }}</strong>
               </div>
+              <div class="detail-like">
+                <button
+                  type="button"
+                  class="like-btn"
+                  :class="{ 'is-liked': detailItem.liked }"
+                  :aria-pressed="detailItem.liked"
+                  :disabled="likeBusy"
+                  @click="toggleDetailLike"
+                >
+                  <span class="like-btn__heart" aria-hidden="true">{{ detailItem.liked ? '♥' : '♡' }}</span>
+                  {{ detailItem.liked ? '已点赞' : '点赞' }}
+                </button>
+                <strong class="detail-like__count">{{ detailItem.likeCount || 0 }}</strong>
+              </div>
+              <p v-if="likeError" class="error-text" role="alert">{{ likeError }}</p>
               <p v-if="detailError" class="error-text" role="alert">{{ detailError }}</p>
             </div>
           </div>
@@ -639,6 +747,79 @@ onBeforeUnmount(() => {
   padding-top: 9px;
   font-size: 12px;
   color: var(--muted);
+}
+
+.media-toolbar__meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
+.media-toolbar__meta .media-total {
+  padding-top: 0;
+}
+
+.sort-select {
+  position: relative;
+}
+
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.sort-btn__caret {
+  transition: transform 0.12s var(--ease);
+}
+
+.sort-btn__caret.is-open {
+  transform: rotate(180deg);
+}
+
+.sort-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 96px;
+  padding: 4px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.sort-menu__item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.sort-menu__item:hover {
+  background: var(--paper-2);
+}
+
+.sort-menu__item.is-active {
+  background: var(--violet);
+  color: #fff;
 }
 
 .media-grid {
@@ -948,6 +1129,52 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
+.detail-like {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.like-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease);
+}
+
+.like-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.like-btn:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.like-btn.is-liked {
+  background: var(--violet);
+  color: #fff;
+}
+
+.like-btn__heart {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.detail-like__count {
+  font-size: 14px;
+}
+
 .uploader {
   display: flex;
   align-items: center;
@@ -1045,6 +1272,15 @@ onBeforeUnmount(() => {
     align-self: flex-end;
   }
 
+  .media-toolbar__meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .media-toolbar__meta .media-total {
+    align-self: center;
+  }
+
   .media-grid {
     column-count: 2;
     column-gap: 12px;
@@ -1062,6 +1298,56 @@ onBeforeUnmount(() => {
 
   .detail-image {
     min-height: 0;
+  }
+
+  /* 移动端：上传者与点赞按钮合并到同一行，昵称过长时截断 */
+  .detail-info {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 14px;
+  }
+
+  .detail-info .chip {
+    order: 1;
+    flex: 0 0 100%;
+  }
+
+  .uploader {
+    order: 2;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .uploader div {
+    min-width: 0;
+  }
+
+  .uploader strong {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .detail-like {
+    order: 3;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .detail-info--no-uploader .detail-like {
+    margin-left: 0;
+  }
+
+  .detail-category,
+  .detail-info .error-text {
+    order: 4;
+    flex: 0 0 100%;
   }
 }
 

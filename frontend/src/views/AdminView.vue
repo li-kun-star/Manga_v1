@@ -1,7 +1,20 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { addComic, fetchComics, uploadCover } from '../api/comic'
-import { deleteUser, listUsers, updateUser } from '../api/admin'
+import {
+  addActivity,
+  deleteFreehandAsAdmin,
+  deleteImageAsAdmin,
+  deleteUser,
+  listActivities,
+  listUsers,
+  updateActivity,
+  uploadActivityCover,
+  updateFreehandAsAdmin,
+  updateImageAsAdmin,
+  updateUser
+} from '../api/admin'
+import { fetchFreehands, fetchImages } from '../api/media'
 import { useAuthStore } from '../stores/auth'
 import { toast } from '../composables/useToast'
 
@@ -34,8 +47,32 @@ const total = ref(0)
 const savingId = ref(null)
 const deletingId = ref(null)
 
+const mediaItems = ref([])
+const mediaLoading = ref(false)
+const mediaError = ref('')
+const mediaPageNum = ref(1)
+const mediaPageSize = 10
+const mediaTotal = ref(0)
+const mediaDeletingId = ref(null)
+const mediaSavingId = ref(null)
+const mediaDrafts = ref({})
+
+const activities = ref([])
+const activitiesLoading = ref(false)
+const activitiesError = ref('')
+const activityModalOpen = ref(false)
+const activityEditingId = ref(null)
+const activityForm = ref(emptyActivityForm())
+const activityError = ref('')
+const activitySaving = ref(false)
+const activityCoverUploading = ref(false)
+const activityCoverInput = ref(null)
+
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const comicTotalPages = computed(() => Math.max(1, Math.ceil(comicTotal.value / comicPageSize)))
+const mediaTotalPages = computed(() => Math.max(1, Math.ceil(mediaTotal.value / mediaPageSize)))
+const isMediaTab = computed(() => activeTab.value === 'images' || activeTab.value === 'freehands')
+const mediaLabel = computed(() => (activeTab.value === 'freehands' ? '手绘' : '图片'))
 
 async function loadComics() {
   comicsLoading.value = true
@@ -69,15 +106,227 @@ async function loadUsers() {
   }
 }
 
+async function loadMedia() {
+  if (!isMediaTab.value) return
+  const tab = activeTab.value
+  mediaLoading.value = true
+  mediaError.value = ''
+  try {
+    const fetcher = tab === 'freehands' ? fetchFreehands : fetchImages
+    const data = await fetcher({ pageNum: mediaPageNum.value, pageSize: mediaPageSize })
+    if (activeTab.value !== tab) return
+    mediaItems.value = data.list || []
+    mediaTotal.value = data.total || 0
+    const drafts = {}
+    for (const item of mediaItems.value) drafts[item.id] = item.category || ''
+    mediaDrafts.value = drafts
+  } catch (err) {
+    if (activeTab.value !== tab) return
+    mediaItems.value = []
+    mediaTotal.value = 0
+    mediaError.value = err.message
+  } finally {
+    if (activeTab.value === tab) mediaLoading.value = false
+  }
+}
+
+async function saveMediaCategory(item) {
+  const category = String(mediaDrafts.value[item.id] || '').trim()
+  if (!category) {
+    toast('类别不能为空', 'error')
+    return
+  }
+  if (category === item.category) {
+    toast('类别未发生变化', 'info')
+    return
+  }
+  const isFreehand = activeTab.value === 'freehands'
+  mediaSavingId.value = item.id
+  try {
+    if (isFreehand) await updateFreehandAsAdmin(item.id, category)
+    else await updateImageAsAdmin(item.id, category)
+    item.category = category
+    mediaDrafts.value[item.id] = category
+    toast('类别已更新', 'success')
+  } catch (err) {
+    toast(err.message, 'error')
+  } finally {
+    mediaSavingId.value = null
+  }
+}
+
+async function removeMedia(item) {
+  if (!window.confirm(`确定删除该${mediaLabel.value}（ID ${item.id}）？该操作不可撤销。`)) return
+  const isFreehand = activeTab.value === 'freehands'
+  mediaDeletingId.value = item.id
+  try {
+    if (isFreehand) await deleteFreehandAsAdmin(item.id)
+    else await deleteImageAsAdmin(item.id)
+    toast(`${mediaLabel.value}已删除`, 'success')
+    if (mediaItems.value.length === 1 && mediaPageNum.value > 1) mediaPageNum.value -= 1
+    await loadMedia()
+  } catch (err) {
+    toast(err.message, 'error')
+  } finally {
+    mediaDeletingId.value = null
+  }
+}
+
+function changeMediaPage(delta) {
+  const next = mediaPageNum.value + delta
+  if (next < 1 || next > mediaTotalPages.value) return
+  mediaPageNum.value = next
+  loadMedia()
+}
+
 function switchTab(tab) {
+  if (tab === activeTab.value) return
   activeTab.value = tab
   if (tab === 'users' && !users.value.length && !usersError.value) loadUsers()
+  if (tab === 'activities' && !activities.value.length && !activitiesError.value) loadActivities()
+  if (isMediaTab.value) {
+    mediaPageNum.value = 1
+    mediaItems.value = []
+    mediaError.value = ''
+    loadMedia()
+  }
 }
 
 function openModal() {
   form.value = { title: '', cover: '', totalChapters: 1, sort: 0 }
   formError.value = ''
   modalOpen.value = true
+}
+
+function emptyActivityForm() {
+  return {
+    title: '',
+    theme: '',
+    category: '手绘',
+    coverUrl: '',
+    ruleText: '',
+    startTime: '',
+    endTime: '',
+    published: true
+  }
+}
+
+async function loadActivities() {
+  activitiesLoading.value = true
+  activitiesError.value = ''
+  try {
+    activities.value = (await listActivities()) || []
+  } catch (err) {
+    activities.value = []
+    activitiesError.value = err.message
+  } finally {
+    activitiesLoading.value = false
+  }
+}
+
+function openActivityModal(activity) {
+  activityError.value = ''
+  activityEditingId.value = activity?.id || null
+  activityForm.value = activity
+    ? {
+        title: activity.title || '',
+        theme: activity.theme || '',
+        category: activity.category || '手绘',
+        coverUrl: activity.coverUrl || '',
+        ruleText: activity.ruleText || '',
+        startTime: toInputTime(activity.startTime),
+        endTime: toInputTime(activity.endTime),
+        published: activity.published === 1
+      }
+    : emptyActivityForm()
+  activityModalOpen.value = true
+}
+
+function closeActivityModal() {
+  if (activitySaving.value) return
+  activityModalOpen.value = false
+}
+
+function toInputTime(value) {
+  return value ? String(value).replace('T', ' ').slice(0, 16).replace(' ', 'T') : ''
+}
+
+async function handleActivityCover(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+    activityError.value = '只支持 jpg / png / webp 图片'
+    return
+  }
+  activityCoverUploading.value = true
+  activityError.value = ''
+  try {
+    activityForm.value.coverUrl = await uploadActivityCover(file)
+    toast('活动封面已上传', 'success')
+  } catch (err) {
+    activityError.value = err.message
+  } finally {
+    activityCoverUploading.value = false
+    event.target.value = ''
+  }
+}
+
+async function submitActivityForm() {
+  activityError.value = ''
+  const current = activityForm.value
+  if (!current.title.trim()) {
+    activityError.value = '请填写活动标题'
+    return
+  }
+  if (!current.category.trim()) {
+    activityError.value = '请填写本期投稿类别'
+    return
+  }
+  if (!current.startTime || !current.endTime) {
+    activityError.value = '请选择开始与截止时间'
+    return
+  }
+  if (new Date(current.endTime) <= new Date(current.startTime)) {
+    activityError.value = '截止时间必须晚于开始时间'
+    return
+  }
+
+  const payload = {
+    title: current.title.trim(),
+    theme: current.theme.trim(),
+    category: current.category.trim(),
+    coverUrl: current.coverUrl,
+    ruleText: current.ruleText,
+    startTime: current.startTime,
+    endTime: current.endTime,
+    published: current.published
+  }
+
+  activitySaving.value = true
+  try {
+    if (activityEditingId.value) {
+      await updateActivity(activityEditingId.value, payload)
+      toast('活动已更新', 'success')
+    } else {
+      await addActivity(payload)
+      toast('活动已创建', 'success')
+    }
+    activityModalOpen.value = false
+    await loadActivities()
+  } catch (err) {
+    activityError.value = err.message
+  } finally {
+    activitySaving.value = false
+  }
+}
+
+function activityStatus(activity) {
+  if (activity.published !== 1) return '草稿'
+  return {
+    active: '投票中',
+    upcoming: '即将开始',
+    ended: '已结束'
+  }[activity.status] || '—'
 }
 
 function closeModal() {
@@ -186,7 +435,10 @@ function formatDate(value) {
 }
 
 function handleKey(event) {
-  if (event.key === 'Escape') closeModal()
+  if (event.key === 'Escape') {
+    if (activityModalOpen.value) closeActivityModal()
+    else closeModal()
+  }
 }
 
 onMounted(() => {
@@ -222,7 +474,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
       <header class="admin__head">
         <div>
           <h1>管理台</h1>
-          <p>上架漫画、维护读者账号。</p>
+          <p>上架漫画、维护图片 / 手绘与读者账号。</p>
         </div>
       </header>
 
@@ -230,11 +482,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
         <button type="button" class="admin-tab" :class="{ 'is-active': activeTab === 'comics' }" @click="switchTab('comics')">
           漫画管理
         </button>
+        <button type="button" class="admin-tab" :class="{ 'is-active': activeTab === 'images' }" @click="switchTab('images')">
+          图片管理
+        </button>
+        <button type="button" class="admin-tab" :class="{ 'is-active': activeTab === 'freehands' }" @click="switchTab('freehands')">
+          手绘管理
+        </button>
         <button type="button" class="admin-tab" :class="{ 'is-active': activeTab === 'users' }" @click="switchTab('users')">
           用户管理
         </button>
+        <button type="button" class="admin-tab" :class="{ 'is-active': activeTab === 'activities' }" @click="switchTab('activities')">
+          活动管理
+        </button>
         <span class="admin-tabs__spacer"></span>
         <button v-if="activeTab === 'comics'" type="button" class="btn btn--primary btn--sm" @click="openModal">上架新漫画</button>
+        <button v-else-if="activeTab === 'activities'" type="button" class="btn btn--primary btn--sm" @click="openActivityModal()">新建活动</button>
       </div>
 
       <section v-if="activeTab === 'comics'" class="admin-panel">
@@ -292,7 +554,131 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
         </div>
       </section>
 
-      <section v-else class="admin-panel">
+      <section v-else-if="isMediaTab" class="admin-panel">
+        <div class="media-tools">
+          <p class="media-tools__hint">共 {{ mediaTotal }} 条{{ mediaLabel }}，可修改类别或删除。</p>
+          <button type="button" class="btn btn--ghost btn--sm" @click="loadMedia">刷新</button>
+        </div>
+
+        <div v-if="mediaLoading" class="admin-loading">
+          <div v-for="n in 5" :key="n" class="skeleton" style="height: 58px; border-radius: 12px"></div>
+        </div>
+
+        <div v-else-if="mediaError" class="state">
+          <span class="state__mark">!</span>
+          <h3>{{ mediaLabel }}列表加载失败</h3>
+          <p>{{ mediaError }}</p>
+          <button type="button" class="btn btn--ghost btn--sm" @click="loadMedia">重试</button>
+        </div>
+
+        <div v-else-if="!mediaItems.length" class="state">
+          <span class="state__mark">✦</span>
+          <h3>还没有{{ mediaLabel }}</h3>
+          <p>读者上传后会出现在这里。</p>
+        </div>
+
+        <template v-else>
+          <div class="table table--media">
+            <div class="table__head">
+              <span>ID</span><span>缩略图</span><span>类别</span><span>作者 ID</span><span>点赞</span><span>操作</span>
+            </div>
+            <div v-for="item in mediaItems" :key="item.id" class="table__row">
+              <span class="table__id">NO.{{ String(item.id).padStart(3, '0') }}</span>
+              <span class="media-thumb">
+                <a :href="item.url" target="_blank" rel="noreferrer">
+                  <img :src="item.url" alt="" loading="lazy" />
+                </a>
+              </span>
+              <span class="media-category">
+                <input
+                  v-model="mediaDrafts[item.id]"
+                  class="input input--mini"
+                  type="text"
+                  maxlength="50"
+                  :aria-label="`修改${mediaLabel}类别`"
+                  :disabled="mediaSavingId === item.id"
+                />
+              </span>
+              <span class="muted">@{{ item.userId }}</span>
+              <span>{{ item.likeCount ?? 0 }}</span>
+              <span class="table__actions">
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  :disabled="mediaSavingId === item.id || mediaDeletingId === item.id"
+                  @click="saveMediaCategory(item)"
+                >
+                  {{ mediaSavingId === item.id ? '保存中…' : '保存类别' }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--danger btn--sm"
+                  :disabled="mediaDeletingId === item.id || mediaSavingId === item.id"
+                  @click="removeMedia(item)"
+                >
+                  {{ mediaDeletingId === item.id ? '删除中…' : '删除' }}
+                </button>
+              </span>
+            </div>
+          </div>
+
+          <div class="pager">
+            <button type="button" class="btn btn--ghost btn--sm" :disabled="mediaPageNum <= 1" @click="changeMediaPage(-1)">上一页</button>
+            <span>{{ mediaPageNum }} / {{ mediaTotalPages }}</span>
+            <button type="button" class="btn btn--ghost btn--sm" :disabled="mediaPageNum >= mediaTotalPages" @click="changeMediaPage(1)">下一页</button>
+          </div>
+        </template>
+      </section>
+
+      <section v-else-if="activeTab === 'activities'" class="admin-panel">
+        <div class="media-tools">
+          <p class="media-tools__hint">共 {{ activities.length }} 个活动；关闭“发布”时保存为草稿，把截止时间改到过去即可提前结束。</p>
+          <button type="button" class="btn btn--ghost btn--sm" @click="loadActivities">刷新</button>
+        </div>
+
+        <div v-if="activitiesLoading" class="admin-loading">
+          <div v-for="n in 4" :key="n" class="skeleton" style="height: 58px; border-radius: 8px"></div>
+        </div>
+
+        <div v-else-if="activitiesError" class="state">
+          <span class="state__mark">!</span>
+          <h3>活动列表加载失败</h3>
+          <p>{{ activitiesError }}</p>
+          <button type="button" class="btn btn--ghost btn--sm" @click="loadActivities">重试</button>
+        </div>
+
+        <div v-else-if="!activities.length" class="state">
+          <span class="state__mark">✦</span>
+          <h3>还没有活动</h3>
+          <p>新建一个活动并发布后，首页和手绘页会出现入口横幅。</p>
+          <button type="button" class="btn btn--primary btn--sm" @click="openActivityModal()">新建活动</button>
+        </div>
+
+        <div v-else class="table table--activity">
+          <div class="table__head">
+            <span>ID</span><span>封面</span><span>活动</span><span>起止时间</span><span>状态</span><span>操作</span>
+          </div>
+          <div v-for="item in activities" :key="item.id" class="table__row">
+            <span class="table__id">NO.{{ String(item.id).padStart(3, '0') }}</span>
+            <span class="table__cover">
+              <img v-if="item.coverUrl" :src="item.coverUrl" alt="" loading="lazy" />
+              <i v-else>{{ item.title.slice(0, 1) }}</i>
+            </span>
+            <span class="table__title">
+              {{ item.title }}
+              <small class="activity-sub">{{ item.theme || '—' }}</small>
+            </span>
+            <span class="activity-time">{{ formatDate(item.startTime) }}<br />{{ formatDate(item.endTime) }}</span>
+            <span><em class="chip" :class="{ 'chip--gold': item.published === 1 && item.status === 'ended' }">{{ activityStatus(item) }}</em></span>
+            <span class="table__actions">
+              <RouterLink v-if="item.published === 1" :to="`/activity/${item.id}`" class="btn btn--ghost btn--sm">查看</RouterLink>
+              <button type="button" class="btn btn--ghost btn--sm" @click="openActivityModal(item)">编辑</button>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="activeTab === 'users'" class="admin-panel">
         <div class="user-tools">
           <form class="user-search" @submit.prevent="searchUsers">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
@@ -417,6 +803,87 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
             <div class="modal__actions">
               <button type="button" class="btn btn--ghost" @click="closeModal">取消</button>
               <button type="submit" class="btn btn--primary" :disabled="adding">{{ adding ? '上架中…' : '确认上架' }}</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Transition>
+
+    <Transition name="modal">
+      <div v-if="activityModalOpen" class="modal" role="dialog" aria-modal="true" aria-label="活动配置" @click.self="closeActivityModal">
+        <div class="modal__card">
+          <header class="modal__head">
+            <div>
+              <p class="modal__eyebrow">ACTIVITY</p>
+              <h2>{{ activityEditingId ? '编辑活动' : '新建活动' }}</h2>
+            </div>
+            <button type="button" class="modal__close" aria-label="关闭" @click="closeActivityModal">×</button>
+          </header>
+
+          <form class="modal__body" @submit.prevent="submitActivityForm">
+            <div class="cover-picker">
+              <div class="cover-picker__preview">
+                <img v-if="activityForm.coverUrl" :src="activityForm.coverUrl" alt="活动封面预览" />
+                <span v-else>{{ (activityForm.title || '活').slice(0, 1) }}</span>
+              </div>
+              <div class="cover-picker__body">
+                <strong>活动封面</strong>
+                <p>jpg / png / webp，10MB 以内。上传后返回可访问 URL，前端直连展示。</p>
+                <button type="button" class="btn btn--ghost btn--sm" :disabled="activityCoverUploading" @click="activityCoverInput?.click()">
+                  {{ activityCoverUploading ? '上传中…' : activityForm.coverUrl ? '重新上传' : '上传封面' }}
+                </button>
+                <input ref="activityCoverInput" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="handleActivityCover" />
+              </div>
+            </div>
+
+            <label class="field">
+              <span>活动标题</span>
+              <input v-model="activityForm.title" class="input" type="text" maxlength="60" placeholder="例如：夏日祭手绘大赛" />
+            </label>
+
+            <label class="field">
+              <span>一句话主题</span>
+              <input v-model="activityForm.theme" class="input" type="text" maxlength="120" placeholder="例如：画出你心里的夏天" />
+            </label>
+
+            <label class="field">
+              <span>本期投稿类别</span>
+              <input v-model="activityForm.category" class="input" type="text" maxlength="50" placeholder="例如：手绘、水墨、板绘；用户投稿时无需填写" />
+            </label>
+
+            <div class="modal__grid">
+              <label class="field">
+                <span>开始时间</span>
+                <input v-model="activityForm.startTime" class="input" type="datetime-local" />
+              </label>
+              <label class="field">
+                <span>截止时间</span>
+                <input v-model="activityForm.endTime" class="input" type="datetime-local" />
+              </label>
+            </div>
+
+            <label class="field">
+              <span>规则文案</span>
+              <textarea
+                v-model="activityForm.ruleText"
+                class="textarea"
+                rows="4"
+                placeholder="留空则展示默认规则：每人全活动 1 票；不能给自己的作品投票；每个账号每个活动限投稿 1 张。"
+              ></textarea>
+            </label>
+
+            <label class="activity-publish">
+              <input v-model="activityForm.published" type="checkbox" />
+              <span>发布（关闭时保存为草稿，不对外展示）</span>
+            </label>
+
+            <p v-if="activityError" class="error-text" role="alert">{{ activityError }}</p>
+
+            <div class="modal__actions">
+              <button type="button" class="btn btn--ghost" :disabled="activitySaving" @click="closeActivityModal">取消</button>
+              <button type="submit" class="btn btn--primary" :disabled="activitySaving">
+                {{ activitySaving ? '保存中…' : '保存活动' }}
+              </button>
             </div>
           </form>
         </div>
@@ -673,6 +1140,87 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
   grid-template-columns: minmax(150px, 1.1fr) 110px minmax(150px, 1fr) 86px 80px 110px 150px;
 }
 
+.media-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.media-tools__hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.table--media .table__head,
+.table--media .table__row {
+  grid-template-columns: 86px 64px minmax(140px, 1fr) 90px 60px 200px;
+}
+
+.table--activity .table__head,
+.table--activity .table__row {
+  grid-template-columns: 86px 58px minmax(160px, 1fr) 150px 80px 150px;
+}
+
+.activity-sub {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.activity-time {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.table--activity .chip {
+  font-style: normal;
+}
+
+.activity-publish {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.activity-publish input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--violet);
+}
+
+.media-thumb a {
+  display: block;
+  width: 46px;
+  height: 46px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.media-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-category .input--mini {
+  min-height: 32px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
 .user-cell {
   display: flex;
   align-items: center;
@@ -918,14 +1466,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
 
 @media (max-width: 1080px) {
   .table,
-  .table--users {
+  .table--users,
+  .table--media {
     overflow-x: auto;
   }
 
   .table__head,
   .table__row,
   .table--users .table__head,
-  .table--users .table__row {
+  .table--users .table__row,
+  .table--media .table__head,
+  .table--media .table__row {
     min-width: 760px;
   }
 }

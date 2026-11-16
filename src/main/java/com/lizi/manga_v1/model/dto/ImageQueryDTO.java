@@ -25,4 +25,7 @@ public class ImageQueryDTO {
     @Min(value = 1, message = "每页大小必须大于等于1")
     @Max(value = 100, message = "每页大小不能超过100")
     private Integer pageSize = 10;
+
+    @Schema(description = "排序方式：latest-最新（默认） / likes-点赞最多", example = "latest")
+    private String sort;
 }

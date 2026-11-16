@@ -46,26 +46,28 @@ public class ImageController {
     }
 
     /**
-     * 查询全站图片详情，返回上传用户信息
+     * 查询全站图片详情，返回上传用户信息与当前用户点赞状态
      *
-     * @param id 图片 ID
+     * @param id      图片 ID
+     * @param request 当前请求（取登录用户，游客可为空）
      * @return 图片信息
      */
     @RequireLogin
     @GetMapping("/{id}")
-    public Result<ImageVO> getById(@PathVariable Long id) {
-        return Result.success(imageService.getById(id));
+    public Result<ImageVO> getById(@PathVariable Long id, HttpServletRequest request) {
+        return Result.success(imageService.getById(id, request));
     }
 
     /**
      * 分页查询全站图片列表
      *
      * @param queryDTO 查询条件
+     * @param request  当前请求（取登录用户，游客可为空）
      * @return 分页结果
      */
     @GetMapping("/list")
-    public Result<PageResult<ImageVO>> list(@Valid ImageQueryDTO queryDTO) {
-        return Result.success(imageService.list(queryDTO));
+    public Result<PageResult<ImageVO>> list(@Valid ImageQueryDTO queryDTO, HttpServletRequest request) {
+        return Result.success(imageService.list(queryDTO, request));
     }
 
     /**

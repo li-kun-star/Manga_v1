@@ -7,7 +7,7 @@ const routes = [
     path: '/',
     name: 'home',
     component: () => import('../views/HomeView.vue'),
-    meta: { title: '漫域 · 与二次元的每一次相遇' }
+    meta: { title: '漫域 · 二次元聚集地' }
   },
   {
     path: '/comics',
@@ -28,6 +28,18 @@ const routes = [
     component: () => import('../views/MediaLibraryView.vue'),
     props: { type: 'freehand' },
     meta: { title: '手绘图 · 漫域' }
+  },
+  {
+    path: '/activity',
+    name: 'activity',
+    component: () => import('../views/ActivityView.vue'),
+    meta: { title: '手绘活动 · 漫域' }
+  },
+  {
+    path: '/activity/:id',
+    name: 'activity-detail',
+    component: () => import('../views/ActivityView.vue'),
+    meta: { title: '手绘活动 · 漫域' }
   },
   {
     path: '/comic/:id',

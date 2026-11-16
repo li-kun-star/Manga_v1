@@ -87,9 +87,12 @@ CREATE TABLE `image` (
   `category_id` bigint NOT NULL COMMENT '类别ID',
   `user_id` bigint NOT NULL COMMENT '用户ID',
   `url` varchar(512) NOT NULL COMMENT '图片地址',
+  `like_count` int NOT NULL DEFAULT 0 COMMENT '点赞数',
   PRIMARY KEY (`id`),
   KEY `idx_user_id` (`user_id`),
   KEY `idx_category_id` (`category_id`),
+  KEY `idx_like_count` (`like_count`, `id`),
+  KEY `idx_category_like` (`category_id`, `like_count`, `id`),
   CONSTRAINT `fk_image_category` FOREIGN KEY (`category_id`) REFERENCES `category_image` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='图片表';
 ```
@@ -101,11 +104,30 @@ CREATE TABLE `freehand` (
   `category_id` bigint NOT NULL COMMENT '类别ID',
   `user_id` bigint NOT NULL COMMENT '用户ID',
   `url` varchar(512) NOT NULL COMMENT '图片地址',
+  `like_count` int NOT NULL DEFAULT 0 COMMENT '点赞数',
   PRIMARY KEY (`id`),
   KEY `idx_user_id` (`user_id`),
   KEY `idx_category_id` (`category_id`),
+  KEY `idx_like_count` (`like_count`, `id`),
+  KEY `idx_category_like` (`category_id`, `like_count`, `id`),
   CONSTRAINT `fk_freehand_category` FOREIGN KEY (`category_id`) REFERENCES `category_freehand` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='图片表';
 ```
+
+## 点赞记录表
+```sql
+CREATE TABLE `like_record` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL COMMENT '点赞用户ID',
+  `target_type` tinyint NOT NULL COMMENT '目标类型：1-图片 2-手绘图',
+  `target_id` bigint unsigned NOT NULL COMMENT '目标内容ID',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '点赞时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_target` (`user_id`, `target_type`, `target_id`),
+  KEY `idx_target` (`target_type`, `target_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='点赞记录表';
+```
+
+> 图片与手绘图共用 `like_record`，`target_type` 区分内容类型；唯一索引保证同一用户对同一内容只能点赞一次。`image` / `freehand` 的 `like_count` 为冗余计数，点赞 / 取消点赞时同步增减。迁移脚本见 `docs/db/20261116_like_record.sql`。
 
 > 类别字段改造迁移脚本见 `docs/db/20261115_category_refactor.sql`，执行前会备份 `image_bak_20261115`、`freehand_bak_20261115`。

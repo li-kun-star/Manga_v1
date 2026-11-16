@@ -8,14 +8,14 @@
     </insert>
 
     <select id="getById" resultType="com.lizi.manga_v1.entity.Image">
-        SELECT i.id, i.category_id, i.user_id, i.url, c.`name` AS category_name
+        SELECT i.id, i.category_id, i.user_id, i.url, i.like_count, c.`name` AS category_name
         FROM `image` i
         JOIN `category_image` c ON c.id = i.category_id
         WHERE i.id = #{id}
     </select>
 
     <select id="getByIdAndUserId" resultType="com.lizi.manga_v1.entity.Image">
-        SELECT i.id, i.category_id, i.user_id, i.url, c.`name` AS category_name
+        SELECT i.id, i.category_id, i.user_id, i.url, i.like_count, c.`name` AS category_name
         FROM `image` i
         JOIN `category_image` c ON c.id = i.category_id
         WHERE i.id = #{id}
@@ -23,7 +23,7 @@
     </select>
 
     <select id="list" resultType="com.lizi.manga_v1.entity.Image">
-        SELECT i.id, i.category_id, i.user_id, i.url, c.`name` AS category_name
+        SELECT i.id, i.category_id, i.user_id, i.url, i.like_count, c.`name` AS category_name
         FROM `image` i
         JOIN `category_image` c ON c.id = i.category_id
         <where>
@@ -31,7 +31,15 @@
                 i.category_id = #{categoryId}
             </if>
         </where>
-        ORDER BY i.id DESC
+        ORDER BY
+        <choose>
+            <when test="sort == 'likes'">
+                i.like_count DESC, i.id DESC
+            </when>
+            <otherwise>
+                i.id DESC
+            </otherwise>
+        </choose>
         LIMIT #{offset}, #{pageSize}
     </select>
 
@@ -58,10 +66,34 @@
           AND user_id = #{userId}
     </update>
 
+    <update id="updateCategoryByAdmin">
+        UPDATE `image`
+        SET category_id = #{categoryId}
+        WHERE id = #{id}
+    </update>
+
     <delete id="deleteByIdAndUserId">
         DELETE FROM `image`
         WHERE id = #{id}
           AND user_id = #{userId}
     </delete>
+
+    <delete id="deleteById">
+        DELETE FROM `image`
+        WHERE id = #{id}
+    </delete>
+
+    <update id="increaseLikeCount">
+        UPDATE `image`
+        SET like_count = like_count + 1
+        WHERE id = #{id}
+    </update>
+
+    <update id="decreaseLikeCount">
+        UPDATE `image`
+        SET like_count = like_count - 1
+        WHERE id = #{id}
+          AND like_count &gt; 0
+    </update>
 
 </mapper>

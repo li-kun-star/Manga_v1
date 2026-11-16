@@ -569,6 +569,7 @@
 | categoryId | query | long | 否 | - | 按类别 ID 过滤，不传查全部 |
 | pageNum | query | int | 否 | 1 | 页码，≥1 |
 | pageSize | query | int | 否 | 10 | 每页条数，1-100 |
+| sort | query | string | 否 | latest | 排序：`latest` 最新（id 倒序）/ `likes` 点赞最多（点赞数相同时 id 倒序）；未知值按 `latest` 处理 |
 
 响应 `data` 为 PageResult<ImageVO>。
 
@@ -662,6 +663,26 @@
 
 常见错误：404 类别不存在；409 类别正在使用，无法删除。
 
+### 6.11 管理员修改任意图片类别
+
+`POST /admin/image/update/{id}`（**管理员**）
+
+请求体同 6.4：
+
+```json
+{ "category": "landscape" }
+```
+
+类别不存在时自动创建。常见错误：400 类别校验失败；404 图片不存在。
+
+### 6.12 管理员删除任意图片
+
+`POST /admin/image/delete/{id}`（**管理员**）
+
+删除任意作者的图片数据库记录，并同步删除对象存储中的文件与点赞记录。
+
+常见错误：404 图片不存在；500 删除文件失败。
+
 ---
 
 ## 7. 手绘图 `/freehand`
@@ -734,6 +755,7 @@
 | categoryId | query | long | 否 | - | 按类别 ID 过滤，不传查全部 |
 | pageNum | query | int | 否 | 1 | 页码，≥1 |
 | pageSize | query | int | 否 | 10 | 每页条数，1-100 |
+| sort | query | string | 否 | latest | 排序：`latest` 最新（id 倒序）/ `likes` 点赞最多（点赞数相同时 id 倒序）；未知值按 `latest` 处理 |
 
 响应 `data` 为 PageResult<FreehandVO>（列表项不含 `uploader`，为 `null`）。
 
@@ -827,9 +849,65 @@
 
 常见错误：404 类别不存在；409 类别正在使用，无法删除。
 
+### 7.11 管理员修改任意手绘图类别
+
+`POST /admin/freehand/update/{id}`（**管理员**）
+
+请求体同 7.4：
+
+```json
+{ "category": "color" }
+```
+
+类别不存在时自动创建。常见错误：400 类别校验失败；404 手绘图不存在。
+
+### 7.12 管理员删除任意手绘图
+
+`POST /admin/freehand/delete/{id}`（**管理员**）
+
+删除任意作者的手绘图数据库记录，并同步删除对象存储中的文件与点赞记录。
+
+常见错误：404 手绘图不存在；500 删除文件失败。
+
 ---
 
-## 8. 接口总览
+## 8. 点赞 `/like`
+
+> 图片与手绘图共用一套点赞接口，需 **登录**；同一用户对同一内容只能点赞一次，再次调用即取消点赞。
+
+### 8.1 切换点赞状态
+
+`POST /like/toggle`
+
+请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| targetType | string | 是 | 目标类型：`image`（图片）/ `freehand`（手绘图） |
+| targetId | long | 是 | 目标内容 ID，>0 |
+
+```json
+{ "targetType": "image", "targetId": 8 }
+```
+
+响应 `data`（LikeStatusVO）：
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": {
+    "liked": true,
+    "likeCount": 3
+  }
+}
+```
+
+常见错误：400 点赞类型或目标参数非法；401 未登录；404 图片 / 手绘图不存在。
+
+---
+
+## 9. 接口总览
 
 | 方法 | 路径 | 说明 | 权限 |
 | --- | --- | --- | --- |
@@ -861,6 +939,8 @@
 | POST | /image/categories/delete/{id} | 删除图片类别 | 管理员 |
 | POST | /image/update/{id} | 修改图片类别 | 登录 |
 | POST | /image/delete/{id} | 删除图片 | 登录 |
+| POST | /admin/image/update/{id} | 管理员修改任意图片类别 | 管理员 |
+| POST | /admin/image/delete/{id} | 管理员删除任意图片 | 管理员 |
 | POST | /freehand/add | 上传手绘图 | 登录 |
 | GET | /freehand/{id} | 手绘图详情（含上传者） | 登录 |
 | GET | /freehand/list | 全站手绘图分页列表 | 公开 |
@@ -871,10 +951,13 @@
 | POST | /freehand/categories/delete/{id} | 删除手绘图类别 | 管理员 |
 | POST | /freehand/update/{id} | 修改手绘图类别 | 登录 |
 | POST | /freehand/delete/{id} | 删除手绘图 | 登录 |
+| POST | /admin/freehand/update/{id} | 管理员修改任意手绘图类别 | 管理员 |
+| POST | /admin/freehand/delete/{id} | 管理员删除任意手绘图 | 管理员 |
+| POST | /like/toggle | 点赞 / 取消点赞（图片、手绘图） | 登录 |
 
 ---
 
-## 9. 数据模型
+## 10. 数据模型
 
 ### UserVO
 
@@ -915,6 +998,8 @@
 | category | string | 类别名称 |
 | userId | long | 所属用户 ID |
 | url | string | 图片访问地址 |
+| likeCount | int | 点赞数 |
+| liked | boolean | 当前登录用户是否已点赞，游客为 false |
 | uploader | ImageUploaderVO | 上传者信息，仅详情接口返回，其余为 null |
 
 ### FreehandVO
@@ -926,6 +1011,8 @@
 | category | string | 类别名称 |
 | userId | long | 所属用户 ID |
 | url | string | 图片访问地址 |
+| likeCount | int | 点赞数 |
+| liked | boolean | 当前登录用户是否已点赞，游客为 false |
 | uploader | FreehandUploaderVO | 上传者信息，仅详情接口返回，其余为 null |
 
 ### CategoryVO

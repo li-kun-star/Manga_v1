@@ -30,7 +30,7 @@ test('图片详情只展示资源信息，不提供编辑和删除', () => {
 })
 
 test('支持一次选择多张图片并限制单次数量', () => {
-  assert.match(view, /const MAX_UPLOAD_COUNT = 20/)
+  assert.match(view, /const MAX_UPLOAD_COUNT = 9/)
   assert.match(view, /ref="uploadInput"[^>]*multiple/)
   assert.match(view, /function handleFiles\(event\)/)
   assert.match(view, /validateImageFile\(file\)/)
@@ -61,6 +61,38 @@ test('游客点击具体资源时先提示登录并保留回跳地址', () => {
   assert.match(openDetail, /toast\('请先登录', 'error'\)/)
   assert.match(openDetail, /router\.push\(\{ name: 'login', query: \{ redirect: route\.fullPath \} \}\)/)
   assert.ok(openDetail.indexOf('if (!auth.isLoggedIn)') < openDetail.indexOf('current.fetchDetail'))
+})
+
+test('详情支持点赞并实时展示点赞数', () => {
+  assert.match(view, /import \{ toggleLike \} from '\.\.\/api\/like'/)
+  assert.match(view, /toggleLike\(props\.type, item\.id\)/)
+  assert.match(view, /:aria-pressed="detailItem\.liked"/)
+  assert.match(view, /detailItem\.likeCount \|\| 0/)
+})
+
+test('移动端点赞按钮与上传者同一行，无上传者时回到左侧', () => {
+  assert.match(view, /detail-info--no-uploader/)
+  assert.match(view, /@media \(max-width: 700px\)/)
+  assert.match(view, /\.detail-like \{\s*order: 3;[\s\S]*?margin-left: auto;/)
+  assert.match(view, /\.detail-info--no-uploader \.detail-like \{\s*margin-left: 0;/)
+  assert.match(view, /\.uploader strong \{[\s\S]*?text-overflow: ellipsis;/)
+})
+
+test('支持按最新和最热排序并重置页码', () => {
+  assert.match(view, /const SORT_OPTIONS = \[/)
+  assert.match(view, /value: 'latest', label: '最新'/)
+  assert.match(view, /value: 'likes', label: '最热'/)
+  assert.match(view, /sort: sort\.value/)
+  const selectSort = view.match(/function selectSort[\s\S]*?\n}/)?.[0]
+  assert.ok(selectSort)
+  assert.match(selectSort, /pageNum\.value = 1/)
+  assert.match(selectSort, /load\(\)/)
+  assert.match(view, /aria-haspopup="listbox"/)
+  assert.match(view, /role="option"/)
+})
+
+test('排序仅保留本地状态，不写入 URL', () => {
+  assert.doesNotMatch(view, /query\.sort|route\.query\.sort|router\.(push|replace)\([^)]*sort/)
 })
 
 test('列表卡片只展示图片，类别和编号留到大图查看', () => {

@@ -2,7 +2,9 @@
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchComics } from '../api/comic'
+import { toggleLike } from '../api/like'
 import { fetchFreehand, fetchFreehands, fetchImage, fetchImages } from '../api/media'
+import ActivityBanner from '../components/ActivityBanner.vue'
 import ComicCard from '../components/ComicCard.vue'
 import MediaCard from '../components/MediaCard.vue'
 import { toast } from '../composables/useToast'
@@ -53,6 +55,8 @@ const preview = reactive({
 })
 const previewClose = ref(null)
 const previewGate = createRequestGate()
+const likeBusy = ref(false)
+const likeError = ref('')
 let previousFocus = null
 
 async function loadComics() {
@@ -100,6 +104,8 @@ async function openMedia(type, id, event) {
   preview.error = ''
   preview.broken = false
   preview.open = true
+  likeError.value = ''
+  likeBusy.value = false
   await nextTick()
   previewClose.value?.focus()
 
@@ -117,10 +123,33 @@ function closePreview() {
   previewGate.invalidate()
   preview.open = false
   preview.item = null
+  likeError.value = ''
+  likeBusy.value = false
   nextTick(() => {
     if (previousFocus?.isConnected) previousFocus.focus()
     previousFocus = null
   })
+}
+
+async function togglePreviewLike() {
+  const item = preview.item
+  if (!item || likeBusy.value) return
+  if (!auth.isLoggedIn) {
+    toast('请先登录', 'error')
+    await router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  likeBusy.value = true
+  likeError.value = ''
+  try {
+    const data = await toggleLike(preview.type, item.id)
+    item.liked = data.liked
+    item.likeCount = data.likeCount
+  } catch (err) {
+    likeError.value = err.message
+  } finally {
+    likeBusy.value = false
+  }
 }
 
 function handleKey(event) {
@@ -143,6 +172,8 @@ onBeforeUnmount(() => {
 <template>
   <div class="home">
     <div class="container">
+      <ActivityBanner class="home-activity" />
+
       <section class="section">
         <div class="section-head">
           <h2 class="section-title">书架</h2>
@@ -233,10 +264,29 @@ onBeforeUnmount(() => {
               <img v-if="!preview.broken" :src="preview.item.url" :alt="preview.item.category || MEDIA_CONFIG[preview.type].noun" @error="preview.broken = true" />
               <span v-else>图片暂时无法显示</span>
             </div>
-            <div class="preview__body">
+            <div class="preview__body" :class="{ 'preview__body--no-uploader': !preview.item.uploader }">
               <span class="preview__tag">{{ MEDIA_CONFIG[preview.type].noun }}</span>
               <h2 id="media-preview-title">{{ preview.item.category || `${MEDIA_CONFIG[preview.type].noun} ${preview.item.id}` }}</h2>
-              <p v-if="preview.item.uploader">上传者：{{ preview.item.uploader.nickname }}</p>
+              <div v-if="preview.item.uploader" class="uploader">
+                <img v-if="preview.item.uploader.avatar" :src="preview.item.uploader.avatar" alt="" />
+                <span v-else>{{ (preview.item.uploader.nickname || '漫').slice(0, 1) }}</span>
+                <div><small>上传者</small><strong>{{ preview.item.uploader.nickname }}</strong></div>
+              </div>
+              <div class="preview__like">
+                <button
+                  type="button"
+                  class="like-btn"
+                  :class="{ 'is-liked': preview.item.liked }"
+                  :aria-pressed="preview.item.liked"
+                  :disabled="likeBusy"
+                  @click="togglePreviewLike"
+                >
+                  <span aria-hidden="true">{{ preview.item.liked ? '♥' : '♡' }}</span>
+                  {{ preview.item.liked ? '已点赞' : '点赞' }}
+                </button>
+                <strong>{{ preview.item.likeCount || 0 }}</strong>
+              </div>
+              <p v-if="likeError" class="error-text" role="alert">{{ likeError }}</p>
               <small>NO.{{ String(preview.item.id).padStart(4, '0') }}</small>
             </div>
           </template>
@@ -253,6 +303,11 @@ onBeforeUnmount(() => {
 
 .home > .container > .section:first-child {
   margin-top: 28px;
+}
+
+.home > .container > .home-activity {
+  margin-top: 24px;
+  margin-bottom: 0;
 }
 
 .shelf {
@@ -338,6 +393,81 @@ onBeforeUnmount(() => {
   border-left: 2px solid var(--ink);
 }
 
+.preview__like {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.uploader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding-bottom: 14px;
+  border-bottom: 1.5px dashed rgba(23, 19, 31, 0.28);
+}
+
+.uploader > img,
+.uploader > span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--violet);
+  color: #fff;
+  font-weight: 800;
+}
+
+.uploader div {
+  display: flex;
+  flex-direction: column;
+}
+
+.uploader small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.uploader strong {
+  font-size: 12.5px;
+}
+
+.like-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease);
+}
+
+.like-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.like-btn:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.like-btn.is-liked {
+  background: var(--violet);
+  color: #fff;
+}
+
 .preview__body h2 {
   overflow-wrap: anywhere;
   font-family: var(--font-display);
@@ -371,7 +501,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 700px) {
   .shelf {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: 18px 14px;
@@ -408,6 +538,62 @@ onBeforeUnmount(() => {
     padding: 22px;
     border-top: 2px solid var(--ink);
     border-left: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    column-gap: 12px;
+    row-gap: 12px;
+  }
+
+  .preview__tag {
+    order: 1;
+  }
+
+  .preview__body h2 {
+    order: 2;
+    flex: 0 0 100%;
+  }
+
+  /* 移动端：上传者与点赞按钮合并到同一行，昵称过长时截断 */
+  .uploader {
+    order: 3;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .uploader div {
+    min-width: 0;
+  }
+
+  .uploader strong {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .preview__like {
+    order: 4;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .preview__body--no-uploader .preview__like {
+    margin-left: 0;
+  }
+
+  .preview__body .error-text {
+    order: 5;
+    flex: 0 0 100%;
+  }
+
+  .preview__body > small {
+    order: 6;
+    flex: 0 0 100%;
   }
 }
 </style>

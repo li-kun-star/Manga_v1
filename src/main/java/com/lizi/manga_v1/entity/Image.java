@@ -19,6 +19,9 @@ public class Image {
     /** 图片地址 */
     private String url;
 
+    /** 点赞数 */
+    private Integer likeCount;
+
     /** 类别名称，仅查询时由 JOIN 填充 */
     private String categoryName;
 }

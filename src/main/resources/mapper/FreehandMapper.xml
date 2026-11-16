@@ -8,7 +8,7 @@
     </insert>
 
     <select id="getByIdAndUserId" resultType="com.lizi.manga_v1.entity.Freehand">
-        SELECT f.id, f.category_id, f.user_id, f.url, c.`name` AS category_name
+        SELECT f.id, f.category_id, f.user_id, f.url, f.like_count, c.`name` AS category_name
         FROM `freehand` f
         JOIN `category_freehand` c ON c.id = f.category_id
         WHERE f.id = #{id}
@@ -16,14 +16,14 @@
     </select>
 
     <select id="getById" resultType="com.lizi.manga_v1.entity.Freehand">
-        SELECT f.id, f.category_id, f.user_id, f.url, c.`name` AS category_name
+        SELECT f.id, f.category_id, f.user_id, f.url, f.like_count, c.`name` AS category_name
         FROM `freehand` f
         JOIN `category_freehand` c ON c.id = f.category_id
         WHERE f.id = #{id}
     </select>
 
     <select id="list" resultType="com.lizi.manga_v1.entity.Freehand">
-        SELECT f.id, f.category_id, f.user_id, f.url, c.`name` AS category_name
+        SELECT f.id, f.category_id, f.user_id, f.url, f.like_count, c.`name` AS category_name
         FROM `freehand` f
         JOIN `category_freehand` c ON c.id = f.category_id
         <where>
@@ -31,7 +31,15 @@
                 f.category_id = #{categoryId}
             </if>
         </where>
-        ORDER BY f.id DESC
+        ORDER BY
+        <choose>
+            <when test="sort == 'likes'">
+                f.like_count DESC, f.id DESC
+            </when>
+            <otherwise>
+                f.id DESC
+            </otherwise>
+        </choose>
         LIMIT #{offset}, #{pageSize}
     </select>
 
@@ -58,10 +66,34 @@
           AND user_id = #{userId}
     </update>
 
+    <update id="updateCategoryByAdmin">
+        UPDATE `freehand`
+        SET category_id = #{categoryId}
+        WHERE id = #{id}
+    </update>
+
     <delete id="deleteByIdAndUserId">
         DELETE FROM `freehand`
         WHERE id = #{id}
           AND user_id = #{userId}
     </delete>
+
+    <delete id="deleteById">
+        DELETE FROM `freehand`
+        WHERE id = #{id}
+    </delete>
+
+    <update id="increaseLikeCount">
+        UPDATE `freehand`
+        SET like_count = like_count + 1
+        WHERE id = #{id}
+    </update>
+
+    <update id="decreaseLikeCount">
+        UPDATE `freehand`
+        SET like_count = like_count - 1
+        WHERE id = #{id}
+          AND like_count &gt; 0
+    </update>
 
 </mapper>

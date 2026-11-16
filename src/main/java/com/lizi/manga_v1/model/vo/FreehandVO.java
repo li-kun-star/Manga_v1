@@ -25,6 +25,12 @@ public class FreehandVO {
     @Schema(description = "图片地址")
     private String url;
 
+    @Schema(description = "点赞数")
+    private Integer likeCount;
+
+    @Schema(description = "当前登录用户是否已点赞，游客为 false")
+    private Boolean liked;
+
     @Schema(description = "上传用户信息")
     private FreehandUploaderVO uploader;
 }

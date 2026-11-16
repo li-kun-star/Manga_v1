@@ -5,9 +5,14 @@ import cn.hutool.core.util.IdUtil;
 import com.lizi.manga_v1.Exception.BusinessException;
 import com.lizi.manga_v1.common.ErrorCode;
 import com.lizi.manga_v1.common.PageResult;
+import com.lizi.manga_v1.constant.LikeTargetType;
+import com.lizi.manga_v1.constant.MediaSortType;
 import com.lizi.manga_v1.entity.Freehand;
 import com.lizi.manga_v1.entity.User;
+import com.lizi.manga_v1.mapper.ActivitySubmissionMapper;
+import com.lizi.manga_v1.mapper.ActivityVoteMapper;
 import com.lizi.manga_v1.mapper.FreehandMapper;
+import com.lizi.manga_v1.mapper.LikeRecordMapper;
 import com.lizi.manga_v1.mapper.UserMapper;
 import com.lizi.manga_v1.model.dto.FreehandQueryDTO;
 import com.lizi.manga_v1.model.dto.FreehandUpdateDTO;
@@ -21,6 +26,7 @@ import com.lizi.manga_v1.util.CategoryValidator;
 import com.lizi.manga_v1.util.ImageValidator;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -35,7 +41,9 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static com.lizi.manga_v1.constant.RedisConstants.USER_LOGIN_STATE;
 
@@ -54,6 +62,15 @@ public class FreehandServiceImpl implements FreehandService {
 
     @Resource
     private UserMapper userMapper;
+
+    @Resource
+    private LikeRecordMapper likeRecordMapper;
+
+    @Resource
+    private ActivityVoteMapper activityVoteMapper;
+
+    @Resource
+    private ActivitySubmissionMapper activitySubmissionMapper;
 
     @Resource
     private S3Client s3Client;
@@ -81,17 +98,17 @@ public class FreehandServiceImpl implements FreehandService {
             deleteObjectQuietly(objectKey);
             throw e;
         }
-        return toVO(freehand);
+        return toVO(freehand, false);
     }
 
     @Override
-    public FreehandVO getById(Long id) {
+    public FreehandVO getById(Long id, HttpServletRequest request) {
         Freehand freehand = freehandMapper.getById(id);
         if (freehand == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "手绘图不存在");
         }
 
-        FreehandVO vo = toVO(freehand);
+        FreehandVO vo = toVO(freehand, isLikedBy(request, id));
         User user = userMapper.getById(freehand.getUserId());
         if (user != null) {
             vo.setUploader(BeanUtil.copyProperties(user, FreehandUploaderVO.class));
@@ -100,12 +117,16 @@ public class FreehandServiceImpl implements FreehandService {
     }
 
     @Override
-    public PageResult<FreehandVO> list(FreehandQueryDTO queryDTO) {
+    public PageResult<FreehandVO> list(FreehandQueryDTO queryDTO, HttpServletRequest request) {
         long offset = ((long) queryDTO.getPageNum() - 1) * queryDTO.getPageSize();
 
-        List<Freehand> freehands = freehandMapper.list(queryDTO.getCategoryId(), offset, queryDTO.getPageSize());
+        List<Freehand> freehands = freehandMapper.list(queryDTO.getCategoryId(), offset, queryDTO.getPageSize(),
+                MediaSortType.fromKey(queryDTO.getSort()).getKey());
         Long total = freehandMapper.count(queryDTO.getCategoryId());
-        List<FreehandVO> list = freehands.stream().map(this::toVO).toList();
+        Set<Long> likedIds = loadLikedIds(request, freehands);
+        List<FreehandVO> list = freehands.stream()
+                .map(freehand -> toVO(freehand, likedIds.contains(freehand.getId())))
+                .toList();
 
         return new PageResult<>(list, total, queryDTO.getPageNum(), queryDTO.getPageSize());
     }
@@ -135,6 +156,39 @@ public class FreehandServiceImpl implements FreehandService {
             deleteObject(objectKey);
         }
         freehandMapper.deleteByIdAndUserId(id, userId);
+        likeRecordMapper.deleteByTarget(LikeTargetType.FREEHAND.getCode(), id);
+        // 参赛作品被删除时，连同活动票一起清理，避免榜单出现空位
+        activityVoteMapper.deleteByFreehandId(id);
+        activitySubmissionMapper.deleteByFreehandId(id);
+    }
+
+    @Override
+    public void updateCategoryByAdmin(Long id, FreehandUpdateDTO updateDTO) {
+        CategoryVO category = freehandCategoryService.resolveOrCreate(updateDTO.getCategory());
+
+        int rows = freehandMapper.updateCategoryByAdmin(id, category.getId());
+        if (rows == 0) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "手绘图不存在");
+        }
+    }
+
+    @Override
+    public void deleteByAdmin(Long id) {
+        Freehand freehand = freehandMapper.getById(id);
+        if (freehand == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "手绘图不存在");
+        }
+
+        // 先删对象，失败则中止，保留数据库记录
+        String objectKey = resolveObjectKey(freehand.getUrl());
+        if (objectKey != null) {
+            deleteObject(objectKey);
+        }
+        freehandMapper.deleteById(id);
+        likeRecordMapper.deleteByTarget(LikeTargetType.FREEHAND.getCode(), id);
+        // 参赛作品被删除时，连同活动票一起清理，避免榜单出现空位
+        activityVoteMapper.deleteByFreehandId(id);
+        activitySubmissionMapper.deleteByFreehandId(id);
     }
 
     /**
@@ -217,10 +271,40 @@ public class FreehandServiceImpl implements FreehandService {
         return url + "/" + BUCKET + "/" + objectKey;
     }
 
-    private FreehandVO toVO(Freehand freehand) {
+    private FreehandVO toVO(Freehand freehand, boolean liked) {
         FreehandVO vo = BeanUtil.copyProperties(freehand, FreehandVO.class);
         vo.setCategory(freehand.getCategoryName());
+        vo.setLiked(liked);
         return vo;
+    }
+
+    /**
+     * 当前登录用户是否已点赞该手绘图，游客返回 false
+     */
+    private boolean isLikedBy(HttpServletRequest request, Long targetId) {
+        Long userId = getOptionalUserId(request);
+        return userId != null && likeRecordMapper.exists(userId, LikeTargetType.FREEHAND.getCode(), targetId);
+    }
+
+    /**
+     * 批量查询当前用户在本页手绘图中的点赞状态
+     */
+    private Set<Long> loadLikedIds(HttpServletRequest request, List<Freehand> freehands) {
+        Long userId = getOptionalUserId(request);
+        if (userId == null || freehands.isEmpty()) {
+            return Set.of();
+        }
+        List<Long> ids = freehands.stream().map(Freehand::getId).toList();
+        return new HashSet<>(likeRecordMapper.listLikedTargetIds(userId, LikeTargetType.FREEHAND.getCode(), ids));
+    }
+
+    /**
+     * 从 Session 中取当前登录用户 ID，游客返回 null
+     */
+    private Long getOptionalUserId(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        Object userObject = session == null ? null : session.getAttribute(USER_LOGIN_STATE);
+        return userObject instanceof UserVO user ? user.getId() : null;
     }
 
     /**

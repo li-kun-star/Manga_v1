@@ -46,26 +46,28 @@ public class FreehandController {
     }
 
     /**
-     * 查询手绘图详情（任意登录用户可查看），返回上传用户信息
+     * 查询手绘图详情（任意登录用户可查看），返回上传用户信息与当前用户点赞状态
      *
-     * @param id 手绘图 ID
+     * @param id      手绘图 ID
+     * @param request 当前请求（取登录用户，游客可为空）
      * @return 手绘图信息
      */
     @RequireLogin
     @GetMapping("/{id}")
-    public Result<FreehandVO> getById(@PathVariable Long id) {
-        return Result.success(freehandService.getById(id));
+    public Result<FreehandVO> getById(@PathVariable Long id, HttpServletRequest request) {
+        return Result.success(freehandService.getById(id, request));
     }
 
     /**
      * 分页查询全站手绘图列表
      *
      * @param queryDTO 查询条件
+     * @param request  当前请求（取登录用户，游客可为空）
      * @return 分页结果
      */
     @GetMapping("/list")
-    public Result<PageResult<FreehandVO>> list(@Valid FreehandQueryDTO queryDTO) {
-        return Result.success(freehandService.list(queryDTO));
+    public Result<PageResult<FreehandVO>> list(@Valid FreehandQueryDTO queryDTO, HttpServletRequest request) {
+        return Result.success(freehandService.list(queryDTO, request));
     }
 
     /**

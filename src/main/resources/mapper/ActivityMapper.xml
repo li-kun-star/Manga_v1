@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lizi.manga_v1.mapper.ActivityMapper">
+
+    <sql id="columns">
+        id, title, theme, category, cover_url, rule_text, start_time, end_time, published, create_time
+    </sql>
+
+    <select id="getById" resultType="com.lizi.manga_v1.entity.Activity">
+        SELECT <include refid="columns"/>
+        FROM `activity`
+        WHERE id = #{id}
+    </select>
+
+    <select id="getActive" resultType="com.lizi.manga_v1.entity.Activity">
+        SELECT <include refid="columns"/>
+        FROM `activity`
+        WHERE published = 1
+          AND start_time &lt;= #{now}
+          AND end_time &gt;= #{now}
+        ORDER BY start_time DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <select id="getLatestPublished" resultType="com.lizi.manga_v1.entity.Activity">
+        SELECT <include refid="columns"/>
+        FROM `activity`
+        WHERE published = 1
+        ORDER BY end_time DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <select id="listEnded" resultType="com.lizi.manga_v1.entity.Activity">
+        SELECT <include refid="columns"/>
+        FROM `activity`
+        WHERE published = 1
+          AND end_time &lt; #{now}
+        ORDER BY end_time DESC, id DESC
+    </select>
+
+    <select id="listAll" resultType="com.lizi.manga_v1.entity.Activity">
+        SELECT <include refid="columns"/>
+        FROM `activity`
+        ORDER BY id DESC
+    </select>
+
+    <insert id="add" parameterType="com.lizi.manga_v1.entity.Activity" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO `activity` (title, theme, category, cover_url, rule_text, start_time, end_time, published)
+        VALUES (#{title}, #{theme}, #{category}, #{coverUrl}, #{ruleText}, #{startTime}, #{endTime}, #{published})
+    </insert>
+
+    <update id="update" parameterType="com.lizi.manga_v1.entity.Activity">
+        UPDATE `activity`
+        SET title = #{title},
+            theme = #{theme},
+            category = #{category},
+            cover_url = #{coverUrl},
+            rule_text = #{ruleText},
+            start_time = #{startTime},
+            end_time = #{endTime},
+            published = #{published}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

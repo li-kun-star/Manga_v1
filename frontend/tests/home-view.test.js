@@ -26,3 +26,12 @@ test('首页加载全站媒体列表并在点击详情时校验登录', () => {
   assert.match(source, /fetchDetail:\s*fetchImage/)
   assert.match(source, /fetchDetail:\s*fetchFreehand/)
 })
+
+test('首页预览与资源库详情一致：上传者卡片 + 移动端同排点赞', () => {
+  assert.match(source, /<div v-if="preview\.item\.uploader" class="uploader">/)
+  assert.match(source, /preview__body--no-uploader/)
+  assert.match(source, /@media \(max-width: 700px\)/)
+  assert.match(source, /\.preview__like \{\s*order: 4;[\s\S]*?margin-left: auto;/)
+  assert.match(source, /\.preview__body--no-uploader \.preview__like \{\s*margin-left: 0;/)
+  assert.doesNotMatch(source, /@media \(max-width: 760px\)/)
+})

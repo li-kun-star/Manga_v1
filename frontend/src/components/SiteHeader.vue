@@ -52,24 +52,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   <header class="site-header">
     <div class="container header-inner">
       <RouterLink to="/" class="brand" aria-label="漫域首页">
-        <span class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" role="presentation">
-            <rect width="48" height="48" rx="11" fill="url(#catGrad)" />
-            <path
-              d="M13 21.5 12 10l10.5 5.6h3L36 10l-1 11.5v7.2c0 5.4-4.4 9.3-10 9.3h-2c-5.6 0-10-3.9-10-9.3z"
-              fill="#fff"
-            />
-            <circle cx="19.5" cy="26" r="2.1" fill="#17131f" />
-            <circle cx="28.5" cy="26" r="2.1" fill="#17131f" />
-            <path d="M22.5 31.4c1 .9 2 .9 3 0" stroke="#17131f" stroke-width="2" stroke-linecap="round" fill="none" />
-            <defs>
-              <linearGradient id="catGrad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#8B5BFF" />
-                <stop offset="1" stop-color="#FF6FAE" />
-              </linearGradient>
-            </defs>
-          </svg>
-        </span>
+        <img class="brand__mark" src="/brand-mark.png" alt="" aria-hidden="true" />
         <span class="brand__text">
           <strong>漫域</strong>
           <small>マンガ</small>
@@ -85,6 +68,8 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
       </nav>
 
       <div class="header-tools">
+        <RouterLink to="/" class="mobile-home btn btn--ghost btn--sm">首页</RouterLink>
+
         <form class="search" role="search" @submit.prevent="submitSearch">
           <input v-model="keyword" class="search__input" type="search" placeholder="搜索漫画名…" aria-label="搜索漫画" />
           <button class="search__btn" type="submit" aria-label="搜索">
@@ -120,7 +105,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
         </div>
 
         <button class="mobile-toggle" type="button" :aria-expanded="mobileOpen" aria-label="打开导航" @click="mobileOpen = !mobileOpen">
-          <span></span><span></span>
+          <span class="mobile-toggle__text">菜单</span>
         </button>
       </div>
     </div>
@@ -158,12 +143,8 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   display: block;
   border: 2px solid var(--ink);
   border-radius: 6px;
-  overflow: hidden;
-}
-
-.brand__mark svg {
-  width: 100%;
-  height: 100%;
+  background: #fff;
+  object-fit: cover;
 }
 
 .brand__text {
@@ -386,16 +367,20 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   border: 2px solid var(--ink);
   border-radius: 4px;
   background: var(--surface);
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
+  place-items: center;
 }
 
-.mobile-toggle span {
-  width: 14px;
-  height: 2px;
-  background: var(--ink);
+.mobile-toggle__text {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.mobile-home {
+  display: none;
 }
 
 @media (max-width: 1080px) {
@@ -437,7 +422,11 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   }
 
   .mobile-toggle {
-    display: flex;
+    display: grid;
+  }
+
+  .mobile-home {
+    display: inline-flex;
   }
 
   .search {
@@ -446,8 +435,20 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
 }
 
 @media (max-width: 520px) {
-  .auth-actions .btn--ghost {
-    display: none;
+  .header-tools {
+    gap: 6px;
+  }
+
+  .auth-actions {
+    gap: 5px;
+  }
+
+  .auth-actions .btn--sm {
+    padding: 0 10px;
+  }
+
+  .mobile-home.btn--sm {
+    padding: 0 8px;
   }
 
   .brand__text small {

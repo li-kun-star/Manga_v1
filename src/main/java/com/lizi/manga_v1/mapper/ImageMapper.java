@@ -17,7 +17,8 @@ public interface ImageMapper {
 
     List<Image> list(@Param("categoryId") Long categoryId,
                      @Param("offset") long offset,
-                     @Param("pageSize") int pageSize);
+                     @Param("pageSize") int pageSize,
+                     @Param("sort") String sort);
 
     Long count(@Param("categoryId") Long categoryId);
 
@@ -27,5 +28,13 @@ public interface ImageMapper {
                        @Param("userId") Long userId,
                        @Param("categoryId") Long categoryId);
 
+    int updateCategoryByAdmin(@Param("id") Long id, @Param("categoryId") Long categoryId);
+
     int deleteByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
+
+    int deleteById(@Param("id") Long id);
+
+    int increaseLikeCount(@Param("id") Long id);
+
+    int decreaseLikeCount(@Param("id") Long id);
 }

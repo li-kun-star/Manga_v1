@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lizi.manga_v1.mapper.ActivitySubmissionMapper">
+
+    <sql id="joinedColumns">
+        s.id, s.activity_id, s.freehand_id, s.user_id, s.vote_count, s.create_time,
+        f.url, c.`name` AS category,
+        COALESCE(u.nickname, '已注销用户') AS nickname, u.avatar
+    </sql>
+
+    <insert id="add" parameterType="com.lizi.manga_v1.entity.ActivitySubmission" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO `activity_submission` (activity_id, freehand_id, user_id)
+        VALUES (#{activityId}, #{freehandId}, #{userId})
+    </insert>
+
+    <select id="getById" resultType="com.lizi.manga_v1.entity.ActivitySubmission">
+        SELECT <include refid="joinedColumns"/>
+        FROM `activity_submission` s
+        JOIN `freehand` f ON f.id = s.freehand_id
+        JOIN `category_freehand` c ON c.id = f.category_id
+        LEFT JOIN `user` u ON u.id = s.user_id
+        WHERE s.id = #{id}
+    </select>
+
+    <select id="getByActivityAndUser" resultType="com.lizi.manga_v1.entity.ActivitySubmission">
+        SELECT <include refid="joinedColumns"/>
+        FROM `activity_submission` s
+        JOIN `freehand` f ON f.id = s.freehand_id
+        JOIN `category_freehand` c ON c.id = f.category_id
+        LEFT JOIN `user` u ON u.id = s.user_id
+        WHERE s.activity_id = #{activityId}
+          AND s.user_id = #{userId}
+    </select>
+
+    <select id="listByActivity" resultType="com.lizi.manga_v1.entity.ActivitySubmission">
+        SELECT <include refid="joinedColumns"/>
+        FROM `activity_submission` s
+        JOIN `freehand` f ON f.id = s.freehand_id
+        JOIN `category_freehand` c ON c.id = f.category_id
+        LEFT JOIN `user` u ON u.id = s.user_id
+        WHERE s.activity_id = #{activityId}
+        <if test="submissionId != null">
+            AND s.id = #{submissionId}
+        </if>
+        ORDER BY
+        <choose>
+            <when test="sort == 'latest'">
+                s.create_time DESC, s.id DESC
+            </when>
+            <otherwise>
+                s.vote_count DESC, s.create_time ASC, s.id ASC
+            </otherwise>
+        </choose>
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countByActivity" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `activity_submission`
+        WHERE activity_id = #{activityId}
+        <if test="submissionId != null">
+            AND id = #{submissionId}
+        </if>
+    </select>
+
+    <update id="increaseVoteCount">
+        UPDATE `activity_submission`
+        SET vote_count = vote_count + 1
+        WHERE id = #{id}
+    </update>
+
+    <update id="decreaseVoteCount">
+        UPDATE `activity_submission`
+        SET vote_count = vote_count - 1
+        WHERE id = #{id}
+          AND vote_count &gt; 0
+    </update>
+
+    <delete id="deleteByFreehandId">
+        DELETE FROM `activity_submission`
+        WHERE freehand_id = #{freehandId}
+    </delete>
+
+</mapper>

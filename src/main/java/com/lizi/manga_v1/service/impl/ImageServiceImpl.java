@@ -5,9 +5,12 @@ import cn.hutool.core.util.IdUtil;
 import com.lizi.manga_v1.Exception.BusinessException;
 import com.lizi.manga_v1.common.ErrorCode;
 import com.lizi.manga_v1.common.PageResult;
+import com.lizi.manga_v1.constant.LikeTargetType;
+import com.lizi.manga_v1.constant.MediaSortType;
 import com.lizi.manga_v1.entity.Image;
 import com.lizi.manga_v1.entity.User;
 import com.lizi.manga_v1.mapper.ImageMapper;
+import com.lizi.manga_v1.mapper.LikeRecordMapper;
 import com.lizi.manga_v1.mapper.UserMapper;
 import com.lizi.manga_v1.model.dto.ImageQueryDTO;
 import com.lizi.manga_v1.model.dto.ImageUpdateDTO;
@@ -21,6 +24,7 @@ import com.lizi.manga_v1.util.CategoryValidator;
 import com.lizi.manga_v1.util.ImageValidator;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -35,7 +39,9 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static com.lizi.manga_v1.constant.RedisConstants.USER_LOGIN_STATE;
 
@@ -54,6 +60,9 @@ public class ImageServiceImpl implements ImageService {
 
     @Resource
     private UserMapper userMapper;
+
+    @Resource
+    private LikeRecordMapper likeRecordMapper;
 
     @Resource
     private S3Client s3Client;
@@ -81,17 +90,17 @@ public class ImageServiceImpl implements ImageService {
             deleteObjectQuietly(objectKey);
             throw e;
         }
-        return toVO(image);
+        return toVO(image, false);
     }
 
     @Override
-    public ImageVO getById(Long id) {
+    public ImageVO getById(Long id, HttpServletRequest request) {
         Image image = imageMapper.getById(id);
         if (image == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "图片不存在");
         }
 
-        ImageVO vo = toVO(image);
+        ImageVO vo = toVO(image, isLikedBy(request, id));
         User user = userMapper.getById(image.getUserId());
         if (user != null) {
             vo.setUploader(BeanUtil.copyProperties(user, ImageUploaderVO.class));
@@ -100,12 +109,16 @@ public class ImageServiceImpl implements ImageService {
     }
 
     @Override
-    public PageResult<ImageVO> list(ImageQueryDTO queryDTO) {
+    public PageResult<ImageVO> list(ImageQueryDTO queryDTO, HttpServletRequest request) {
         long offset = ((long) queryDTO.getPageNum() - 1) * queryDTO.getPageSize();
 
-        List<Image> images = imageMapper.list(queryDTO.getCategoryId(), offset, queryDTO.getPageSize());
+        List<Image> images = imageMapper.list(queryDTO.getCategoryId(), offset, queryDTO.getPageSize(),
+                MediaSortType.fromKey(queryDTO.getSort()).getKey());
         Long total = imageMapper.count(queryDTO.getCategoryId());
-        List<ImageVO> list = images.stream().map(this::toVO).toList();
+        Set<Long> likedIds = loadLikedIds(request, images);
+        List<ImageVO> list = images.stream()
+                .map(image -> toVO(image, likedIds.contains(image.getId())))
+                .toList();
 
         return new PageResult<>(list, total, queryDTO.getPageNum(), queryDTO.getPageSize());
     }
@@ -135,6 +148,33 @@ public class ImageServiceImpl implements ImageService {
             deleteObject(objectKey);
         }
         imageMapper.deleteByIdAndUserId(id, userId);
+        likeRecordMapper.deleteByTarget(LikeTargetType.IMAGE.getCode(), id);
+    }
+
+    @Override
+    public void updateCategoryByAdmin(Long id, ImageUpdateDTO updateDTO) {
+        CategoryVO category = imageCategoryService.resolveOrCreate(updateDTO.getCategory());
+
+        int rows = imageMapper.updateCategoryByAdmin(id, category.getId());
+        if (rows == 0) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "图片不存在");
+        }
+    }
+
+    @Override
+    public void deleteByAdmin(Long id) {
+        Image image = imageMapper.getById(id);
+        if (image == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "图片不存在");
+        }
+
+        // 先删对象，失败则中止，保留数据库记录
+        String objectKey = resolveObjectKey(image.getUrl());
+        if (objectKey != null) {
+            deleteObject(objectKey);
+        }
+        imageMapper.deleteById(id);
+        likeRecordMapper.deleteByTarget(LikeTargetType.IMAGE.getCode(), id);
     }
 
     /**
@@ -217,10 +257,40 @@ public class ImageServiceImpl implements ImageService {
         return url + "/" + BUCKET + "/" + objectKey;
     }
 
-    private ImageVO toVO(Image image) {
+    private ImageVO toVO(Image image, boolean liked) {
         ImageVO vo = BeanUtil.copyProperties(image, ImageVO.class);
         vo.setCategory(image.getCategoryName());
+        vo.setLiked(liked);
         return vo;
+    }
+
+    /**
+     * 当前登录用户是否已点赞该图片，游客返回 false
+     */
+    private boolean isLikedBy(HttpServletRequest request, Long targetId) {
+        Long userId = getOptionalUserId(request);
+        return userId != null && likeRecordMapper.exists(userId, LikeTargetType.IMAGE.getCode(), targetId);
+    }
+
+    /**
+     * 批量查询当前用户在本页图片中的点赞状态
+     */
+    private Set<Long> loadLikedIds(HttpServletRequest request, List<Image> images) {
+        Long userId = getOptionalUserId(request);
+        if (userId == null || images.isEmpty()) {
+            return Set.of();
+        }
+        List<Long> ids = images.stream().map(Image::getId).toList();
+        return new HashSet<>(likeRecordMapper.listLikedTargetIds(userId, LikeTargetType.IMAGE.getCode(), ids));
+    }
+
+    /**
+     * 从 Session 中取当前登录用户 ID，游客返回 null
+     */
+    private Long getOptionalUserId(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        Object userObject = session == null ? null : session.getAttribute(USER_LOGIN_STATE);
+        return userObject instanceof UserVO user ? user.getId() : null;
     }
 
     /**
