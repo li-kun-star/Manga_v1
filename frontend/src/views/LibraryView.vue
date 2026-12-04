@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchComics } from '../api/comic'
 import ComicCard from '../components/ComicCard.vue'
+import { landStyle, scrollListTo } from '../utils/listLanding'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,6 +16,7 @@ const sortBy = ref('default')
 const pageNum = ref(1)
 const pageSize = 20
 const total = ref(0)
+const toolbarRef = ref(null)
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 
@@ -39,19 +41,23 @@ async function load() {
   }
 }
 
-function submit() {
+async function submit() {
   const q = keyword.value.trim()
   keyword.value = q
   router.replace({ name: 'library', query: q ? { q } : {} })
   pageNum.value = 1
-  load()
+  await load()
+  await nextTick()
+  scrollListTo(toolbarRef.value)
 }
 
-function changePage(delta) {
+async function changePage(delta) {
   const next = pageNum.value + delta
   if (next < 1 || next > totalPages.value) return
   pageNum.value = next
-  load()
+  await load()
+  await nextTick()
+  scrollListTo(toolbarRef.value)
 }
 
 function reset() {
@@ -61,18 +67,22 @@ function reset() {
 
 watch(
   () => route.query.q,
-  (value) => {
+  async (value) => {
     const q = String(value || '')
     if (q === keyword.value) return
     keyword.value = q
     pageNum.value = 1
-    load()
+    await load()
+    await nextTick()
+    scrollListTo(toolbarRef.value)
   }
 )
 
-watch(sortBy, () => {
+watch(sortBy, async () => {
   pageNum.value = 1
-  load()
+  await load()
+  await nextTick()
+  scrollListTo(toolbarRef.value)
 })
 
 onMounted(load)
@@ -88,7 +98,7 @@ onMounted(load)
       <p class="library__sub">按名称检索，按话数排序，点开封面进入目录。</p>
     </header>
 
-    <div class="toolbar">
+    <div ref="toolbarRef" class="toolbar">
       <form class="toolbar__search" @submit.prevent="submit">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="11" cy="11" r="7" />
@@ -124,7 +134,13 @@ onMounted(load)
     </div>
 
     <div v-else-if="comics.length" class="grid">
-      <ComicCard v-for="comic in comics" :key="comic.id" :comic="comic" />
+      <ComicCard
+        v-for="(comic, index) in comics"
+        :key="comic.id"
+        :comic="comic"
+        class="list-land-item"
+        :style="landStyle(index)"
+      />
     </div>
 
     <div v-else class="state">

@@ -420,6 +420,68 @@ button {
   }
 }
 
+/* ---------- 标签选中指示层 ---------- */
+.has-sliding-tabs {
+  position: relative;
+}
+
+.tab-indicator {
+  position: absolute;
+  z-index: 0;
+  display: block;
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: var(--tab-indicator-radius, var(--radius-xs));
+  background: var(--tab-indicator-bg, var(--violet));
+  border: var(--tab-indicator-border, 2px solid var(--ink));
+  box-shadow: var(--tab-indicator-shadow, 2px 2px 0 var(--ink));
+  transform-origin: center;
+  will-change: left, width, transform;
+}
+
+/* ---------- 列表载入落位 ---------- */
+.list-land-item {
+  animation: list-land var(--motion-list, 380ms) var(--motion-ease-morph) backwards;
+  animation-delay: var(--land-delay, 0ms);
+}
+
+@keyframes list-land {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (min-width: 761px) {
+  .list-land-item {
+    animation-duration: 260ms;
+  }
+}
+
+/* ---------- 菜单条目依次淡入 ---------- */
+.menu-item-in {
+  animation: menu-item-in 160ms var(--ease) both;
+  animation-delay: calc(var(--menu-delay, 140ms) + var(--item-index, 0) * 25ms);
+}
+
+@keyframes menu-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (max-width: 900px) {
   .container {
     width: min(1200px, 100% - 32px);
@@ -452,5 +514,24 @@ button {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .list-land-item {
+    animation: list-land-fade 150ms ease both !important;
+    animation-delay: 0ms !important;
+  }
+
+  .menu-item-in {
+    animation: none !important;
+  }
+
+  @keyframes list-land-fade {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
   }
 }

@@ -12,7 +12,7 @@ const label = computed(() => props.item.category || `${props.noun} ${props.item.
 </script>
 
 <template>
-  <button type="button" class="media-card" :aria-label="`${label}，查看大图`" @click="emit('select', $event)">
+  <button type="button" class="media-card" :data-media-id="item.id" :aria-label="`${label}，查看大图`" @click="emit('select', $event)">
     <img v-if="item.url && !broken" :src="item.url" :alt="label" loading="lazy" @error="broken = true" />
     <span v-else class="media-card__fallback">{{ noun.slice(0, 1) }}</span>
   </button>

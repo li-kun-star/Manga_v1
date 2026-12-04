@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { fetchComic, fetchEpisodes } from '../api/comic'
 import { chapterLabel } from '../utils/comicAssets'
 import { toast } from '../composables/useToast'
+import { useSlidingIndicator } from '../composables/useSlidingIndicator'
 
 const props = defineProps({
   id: { type: String, required: true }
@@ -14,6 +15,7 @@ const loading = ref(true)
 const error = ref('')
 const sortDesc = ref(true)
 const activeGroup = ref(0)
+const groupTabs = ref(null)
 const jumpValue = ref('')
 const progress = ref(null)
 const coverBroken = ref(false)
@@ -34,6 +36,11 @@ const groups = computed(() => {
 })
 const currentGroup = computed(() => groups.value[activeGroup.value]?.list || [])
 const latestEpisode = computed(() => episodes.value.at(-1) || null)
+
+useSlidingIndicator(groupTabs, {
+  tabSelector: '.group-tab',
+  activeSelector: '.group-tab.is-active'
+})
 
 const continueTarget = computed(() => {
   if (!comic.value) return null
@@ -179,7 +186,7 @@ onMounted(load)
             </div>
           </header>
 
-          <div v-if="groups.length" class="group-tabs" role="tablist" aria-label="话数分组">
+          <div v-if="groups.length" ref="groupTabs" class="group-tabs" role="tablist" aria-label="话数分组">
             <button
               v-for="(group, index) in groups"
               :key="group.label"
@@ -429,12 +436,17 @@ onMounted(load)
 }
 
 .group-tabs {
+  position: relative;
   display: flex;
   gap: 5px;
   overflow-x: auto;
   padding-bottom: 4px;
   margin-bottom: 12px;
   scrollbar-width: none;
+  --tab-indicator-bg: var(--ink);
+  --tab-indicator-border: 1.5px solid var(--ink);
+  --tab-indicator-shadow: none;
+  --tab-indicator-radius: 3px;
 }
 
 .group-tabs::-webkit-scrollbar {
@@ -450,7 +462,7 @@ onMounted(load)
   color: var(--ink-2);
   font-size: 11px;
   font-weight: 700;
-  transition: background 0.14s, color 0.14s;
+  transition: color 0.14s;
 }
 
 .group-tab:hover {
@@ -460,6 +472,12 @@ onMounted(load)
 .group-tab.is-active {
   background: var(--ink);
   color: #fff;
+}
+
+.group-tabs.has-sliding-tabs .group-tab.is-active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .chapter-grid {

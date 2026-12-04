@@ -12,6 +12,8 @@ const keyword = ref('')
 const menuOpen = ref(false)
 const mobileOpen = ref(false)
 const menuRef = ref(null)
+const mobileNavRef = ref(null)
+const mobileToggle = ref(null)
 
 function submitSearch() {
   const q = keyword.value.trim()
@@ -33,6 +35,11 @@ async function handleLogout() {
 function handleOutside(event) {
   if (menuRef.value && !menuRef.value.contains(event.target)) {
     menuOpen.value = false
+  }
+  if (mobileOpen.value
+    && !mobileNavRef.value?.contains(event.target)
+    && !mobileToggle.value?.contains(event.target)) {
+    mobileOpen.value = false
   }
 }
 
@@ -59,7 +66,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
         </span>
       </RouterLink>
 
-      <nav class="main-nav" :class="{ 'is-open': mobileOpen }">
+      <nav class="main-nav">
         <RouterLink to="/" class="nav-link">首页</RouterLink>
         <RouterLink to="/comics" class="nav-link">漫画库</RouterLink>
         <RouterLink to="/images" class="nav-link">图片库</RouterLink>
@@ -88,13 +95,13 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
           </button>
           <Transition name="menu">
             <div v-if="menuOpen" class="account__menu">
-              <div class="account__meta">
+              <div class="account__meta menu-item-in" :style="{ '--item-index': 0, '--menu-delay': '140ms' }">
                 <strong>{{ auth.user.nickname || auth.user.username }}</strong>
                 <span>@{{ auth.user.username }}</span>
               </div>
-              <RouterLink to="/me" class="account__item">个人中心</RouterLink>
-              <RouterLink v-if="auth.isAdmin" to="/admin" class="account__item">管理台</RouterLink>
-              <button type="button" class="account__item is-danger" @click="handleLogout">退出登录</button>
+              <RouterLink to="/me" class="account__item menu-item-in" :style="{ '--item-index': 1, '--menu-delay': '140ms' }">个人中心</RouterLink>
+              <RouterLink v-if="auth.isAdmin" to="/admin" class="account__item menu-item-in" :style="{ '--item-index': 2, '--menu-delay': '140ms' }">管理台</RouterLink>
+              <button type="button" class="account__item is-danger menu-item-in" :style="{ '--item-index': 3, '--menu-delay': '140ms' }" @click="handleLogout">退出登录</button>
             </div>
           </Transition>
         </div>
@@ -104,11 +111,21 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
           <RouterLink to="/register" class="btn btn--primary btn--sm">注册</RouterLink>
         </div>
 
-        <button class="mobile-toggle" type="button" :aria-expanded="mobileOpen" aria-label="打开导航" @click="mobileOpen = !mobileOpen">
+        <button ref="mobileToggle" class="mobile-toggle" type="button" :aria-expanded="mobileOpen" aria-label="打开导航" @click="mobileOpen = !mobileOpen">
           <span class="mobile-toggle__text">菜单</span>
         </button>
       </div>
     </div>
+
+    <Transition name="mobile-nav">
+      <nav v-if="mobileOpen" ref="mobileNavRef" class="main-nav-mobile" aria-label="移动导航">
+        <RouterLink to="/" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 0, '--menu-delay': '180ms' }" @click="mobileOpen = false">首页</RouterLink>
+        <RouterLink to="/comics" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 1, '--menu-delay': '180ms' }" @click="mobileOpen = false">漫画库</RouterLink>
+        <RouterLink to="/images" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 2, '--menu-delay': '180ms' }" @click="mobileOpen = false">图片库</RouterLink>
+        <RouterLink to="/freehand" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 3, '--menu-delay': '180ms' }" @click="mobileOpen = false">手绘图</RouterLink>
+        <RouterLink v-if="auth.isAdmin" to="/admin" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 4, '--menu-delay': '180ms' }" @click="mobileOpen = false">管理台</RouterLink>
+      </nav>
+    </Transition>
   </header>
 </template>
 
@@ -303,6 +320,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   border-radius: 6px;
   background: var(--paper-2);
   box-shadow: 5px 5px 0 var(--ink);
+  transform-origin: top right;
 }
 
 .account__meta {
@@ -349,15 +367,64 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   background: rgba(229, 72, 77, 0.1);
 }
 
-.menu-enter-active,
+.menu-enter-active {
+  transition: opacity 380ms var(--ease), transform 380ms var(--ease);
+}
+
 .menu-leave-active {
-  transition: opacity 0.14s ease, transform 0.14s var(--ease);
+  transition: opacity 220ms ease, transform 220ms ease;
 }
 
 .menu-enter-from,
 .menu-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translateY(-6px) scale(0.94);
+}
+
+.mobile-nav-enter-active {
+  transition: opacity 380ms var(--ease), transform 380ms var(--ease);
+}
+
+.mobile-nav-leave-active {
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.mobile-nav-enter-from,
+.mobile-nav-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+}
+
+.main-nav-mobile {
+  display: none;
+  transform-origin: top right;
+}
+
+@media (min-width: 761px) {
+  .menu-enter-active {
+    transition-duration: 260ms;
+  }
+
+  .menu-leave-active {
+    transition-duration: 160ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-enter-active,
+  .menu-leave-active,
+  .mobile-nav-enter-active,
+  .mobile-nav-leave-active {
+    transition: opacity 150ms ease !important;
+  }
+
+  .menu-enter-from,
+  .menu-leave-to,
+  .mobile-nav-enter-from,
+  .mobile-nav-leave-to {
+    opacity: 0;
+    transform: none;
+  }
 }
 
 .mobile-toggle {
@@ -399,11 +466,15 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
 
 @media (max-width: 860px) {
   .main-nav {
+    display: none;
+  }
+
+  .main-nav-mobile {
     position: absolute;
     top: calc(var(--header-h) + 8px);
     left: 16px;
     right: 16px;
-    display: none;
+    display: flex;
     flex-direction: column;
     align-items: stretch;
     padding: 8px;
@@ -413,11 +484,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
     box-shadow: 5px 5px 0 var(--ink);
   }
 
-  .main-nav.is-open {
-    display: flex;
-  }
-
-  .nav-link {
+  .mobile-nav__item {
     padding: 10px 13px;
   }
 

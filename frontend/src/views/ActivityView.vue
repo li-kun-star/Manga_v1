@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   fetchActivity,
@@ -11,6 +11,14 @@ import {
 } from '../api/activity'
 import { validateImageFile } from '../api/media'
 import { toast } from '../composables/useToast'
+import {
+  lockMediaScroll,
+  unlockMediaScroll,
+  useMediaDragDismiss,
+  useMediaMorph
+} from '../composables/useMediaMorph'
+import { useSlidingIndicator } from '../composables/useSlidingIndicator'
+import { landStyle, scrollListTo } from '../utils/listLanding'
 import { useAuthStore } from '../stores/auth'
 import { createRequestGate } from '../utils/requestGate'
 
@@ -41,6 +49,8 @@ const submissions = ref([])
 const total = ref(0)
 const pageNum = ref(1)
 const sort = ref('votes')
+const sortTabs = ref(null)
+const worksTopRef = ref(null)
 const listLoading = ref(true)
 const listError = ref('')
 const podium = ref([])
@@ -52,6 +62,28 @@ const activeKeyword = ref('')
 const searchError = ref('')
 const lightboxItem = ref(null)
 const lightboxList = ref([])
+const lightboxRef = ref(null)
+const lightboxClose = ref(null)
+const lightboxStage = ref(null)
+const lightboxFrame = ref(null)
+const lightboxImage = ref(null)
+const pageBody = ref(null)
+const lightboxClosing = ref(false)
+const lightboxOpening = ref(false)
+let previousFocus = null
+let lightboxSourceContainer = null
+
+const morph = useMediaMorph()
+const drag = useMediaDragDismiss({
+  getBackdrop: () => lightboxRef.value,
+  getTransform: () => lightboxStage.value,
+  onDismiss: () => closeLightbox()
+})
+
+useSlidingIndicator(sortTabs, {
+  tabSelector: '.sort-tab',
+  activeSelector: '.sort-tab.is-active'
+})
 
 const submitOpen = ref(false)
 const submitInput = ref(null)
@@ -213,14 +245,16 @@ async function loadHistory() {
   }
 }
 
-function selectSort(value) {
+async function selectSort(value) {
   if (sort.value === value) return
   sort.value = value
   pageNum.value = 1
-  loadSubmissions()
+  await loadSubmissions()
+  await nextTick()
+  scrollListTo(worksTopRef.value)
 }
 
-function applySearch() {
+async function applySearch() {
   searchError.value = ''
   const raw = keyword.value.trim()
   if (!raw) {
@@ -236,39 +270,121 @@ function applySearch() {
   activeKeyword.value = digits
   pageNum.value = 1
   closeLightbox()
-  loadSubmissions()
+  await loadSubmissions()
+  await nextTick()
+  scrollListTo(worksTopRef.value)
 }
 
-function clearSearch() {
+async function clearSearch() {
   keyword.value = ''
   activeKeyword.value = ''
   searchError.value = ''
   pageNum.value = 1
   closeLightbox()
-  loadSubmissions()
+  await loadSubmissions()
+  await nextTick()
+  scrollListTo(worksTopRef.value)
 }
 
-function openLightbox(item, list = submissions.value) {
+async function openLightbox(item, list = submissions.value, event) {
+  if (lightboxItem.value || lightboxClosing.value) return
+  lightboxOpening.value = true
+  const trigger = event?.currentTarget || document.activeElement
+  previousFocus = trigger
+  lightboxSourceContainer = trigger?.closest?.('.podium, .works-grid') || null
   lightboxList.value = list || []
   lightboxItem.value = item
+  lockMediaScroll()
+  setBackgroundInert(true)
+  await nextTick()
+  lightboxClose.value?.focus()
+
+  const sourceImage = trigger?.querySelector?.('img') || null
+  const sourceFrame = trigger?.closest?.('.work-card, .podium__item') || trigger
+  try {
+    await morph.open({
+      sourceImgEl: sourceImage,
+      sourceFrameEl: sourceFrame,
+      targetImgEl: lightboxImage.value,
+      targetFrameEl: lightboxImage.value,
+      backdropEl: lightboxRef.value,
+      contentEls: [lightboxStage.value, lightboxClose.value]
+    })
+  } finally {
+    lightboxOpening.value = false
+  }
+  if (lightboxItem.value && !lightboxClosing.value) drag.attach(lightboxFrame.value)
 }
 
-function closeLightbox() {
+async function closeLightbox() {
+  if (!lightboxItem.value || lightboxClosing.value) return
+  lightboxClosing.value = true
+  const item = lightboxItem.value
+  const source = lightboxSourceContainer?.querySelector(`[data-work-id="${CSS.escape(String(item.id))}"]`)
+    || previousFocus
+  const sourceImage = source?.querySelector?.('img') || null
+  const closing = morph.close({
+    sourceImgEl: sourceImage,
+    sourceFrameEl: source,
+    targetImgEl: lightboxImage.value,
+    targetFrameEl: lightboxImage.value,
+    backdropEl: lightboxRef.value,
+    contentEls: [lightboxStage.value, lightboxClose.value]
+  })
+  drag.reset()
+  await closing
+
   lightboxItem.value = null
   lightboxList.value = []
+  lightboxSourceContainer = null
+  lightboxOpening.value = false
+  lightboxClosing.value = false
+  unlockMediaScroll()
+  setBackgroundInert(false)
+  nextTick(() => {
+    const target = source?.querySelector?.('.work-card__image-btn, .podium__thumb') || previousFocus
+    if (target?.isConnected) target.focus()
+    previousFocus = null
+  })
 }
 
 function stepLightbox(delta) {
-  if (!lightboxItem.value) return
+  if (!lightboxItem.value || lightboxOpening.value || lightboxClosing.value) return
   const list = lightboxList.value
   const index = list.findIndex((item) => item.id === lightboxItem.value.id)
   const next = index + delta
   if (index === -1 || next < 0 || next >= list.length) return
+  const current = lightboxImage.value
+  const offset = delta > 0 ? 24 : -24
+  if (current) {
+    current.style.opacity = '0'
+    current.style.transform = `translateX(${offset}px)`
+  }
   lightboxItem.value = list[next]
+  nextTick(() => {
+    const image = lightboxImage.value
+    if (!image) return
+    const animation = image.animate(
+      [
+        { opacity: 0, transform: `translateX(${offset}px)` },
+        { opacity: 1, transform: 'none' }
+      ],
+      { duration: 160, easing: 'ease-out', fill: 'forwards' }
+    )
+    animation.finished.finally(() => {
+      image.style.opacity = ''
+      image.style.transform = ''
+      try {
+        animation.cancel()
+      } catch {
+        /* 忽略已结束动画 */
+      }
+    })
+  })
 }
 
 function canStep(delta) {
-  if (!lightboxItem.value) return false
+  if (!lightboxItem.value || lightboxOpening.value || lightboxClosing.value) return false
   const index = lightboxList.value.findIndex((item) => item.id === lightboxItem.value.id)
   return index !== -1 && index + delta >= 0 && index + delta < lightboxList.value.length
 }
@@ -280,11 +396,13 @@ function syncLightbox() {
   if (found) lightboxItem.value = found
 }
 
-function changePage(delta) {
+async function changePage(delta) {
   const next = pageNum.value + delta
   if (next < 1 || next > totalPages.value) return
   pageNum.value = next
-  loadSubmissions()
+  await loadSubmissions()
+  await nextTick()
+  scrollListTo(worksTopRef.value)
 }
 
 async function vote(item) {
@@ -375,6 +493,20 @@ async function submitWork() {
   }
 }
 
+function setBackgroundInert(inert) {
+  const elements = [pageBody.value, document.querySelector('.site-header'), document.querySelector('.site-footer')]
+  elements.filter(Boolean).forEach((element) => {
+    if (inert) element.setAttribute('inert', '')
+    else element.removeAttribute('inert')
+  })
+}
+
+function getFocusable(container) {
+  if (!container) return []
+  const selector = 'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+  return Array.from(container.querySelectorAll(selector)).filter((element) => element.getClientRects().length)
+}
+
 function handleKey(event) {
   if (event.key === 'Escape') {
     if (lightboxItem.value) closeLightbox()
@@ -383,6 +515,23 @@ function handleKey(event) {
   }
   if (lightboxItem.value && event.key === 'ArrowLeft') stepLightbox(-1)
   if (lightboxItem.value && event.key === 'ArrowRight') stepLightbox(1)
+  if (event.key !== 'Tab' || !lightboxItem.value) return
+
+  const focusable = getFocusable(lightboxRef.value)
+  if (!focusable.length) return
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  const active = document.activeElement
+  if (!lightboxRef.value?.contains(active)) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+  } else if (event.shiftKey && active === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 
 watch(
@@ -405,6 +554,13 @@ function votesReset() {
   searchError.value = ''
   lightboxItem.value = null
   lightboxList.value = []
+  lightboxSourceContainer = null
+  lightboxOpening.value = false
+  lightboxClosing.value = false
+  morph.cancel()
+  drag.detach()
+  unlockMediaScroll()
+  setBackgroundInert(false)
   clearSubmit()
 }
 
@@ -421,6 +577,10 @@ onBeforeUnmount(() => {
   activityGate.invalidate()
   listGate.invalidate()
   podiumGate.invalidate()
+  morph.cancel()
+  drag.detach()
+  unlockMediaScroll()
+  setBackgroundInert(false)
   if (ticker) clearInterval(ticker)
   if (submitPreview.value) URL.revokeObjectURL(submitPreview.value)
   window.removeEventListener('keydown', handleKey)
@@ -450,6 +610,7 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
+      <div ref="pageBody" class="activity-body">
       <section class="hero">
         <div class="hero__cover">
           <img
@@ -511,6 +672,7 @@ onBeforeUnmount(() => {
                 :key="entry.id"
                 class="podium__item"
                 :class="{ 'is-first': entry.rank === 1 }"
+                :data-work-id="entry.id"
               >
                 <span class="podium__rank">{{ entry.rank }}</span>
                 <button
@@ -518,7 +680,7 @@ onBeforeUnmount(() => {
                   class="podium__thumb"
                   :disabled="Boolean(broken[`p${entry.id}`])"
                   :aria-label="`查看第 ${entry.rank} 名作品大图`"
-                  @click="openLightbox(entry, podium)"
+                  @click="openLightbox(entry, podium, $event)"
                 >
                   <img
                     v-if="!broken[`p${entry.id}`]"
@@ -537,7 +699,7 @@ onBeforeUnmount(() => {
             <p v-else class="panel__empty">还没有作品得票，投票开始后这里会亮起来。</p>
           </section>
 
-          <section id="works" class="panel">
+          <section id="works" ref="worksTopRef" class="panel">
             <div class="panel__head">
               <h2>全部作品</h2>
               <div class="panel__tools">
@@ -553,7 +715,7 @@ onBeforeUnmount(() => {
                   <button type="submit" class="sort-tab">搜索</button>
                   <button v-if="searching" type="button" class="sort-tab" @click="clearSearch">清除</button>
                 </form>
-                <div class="sort-tabs" role="group" aria-label="作品排序">
+                <div ref="sortTabs" class="sort-tabs" role="group" aria-label="作品排序">
                   <button
                     v-for="option in SORT_OPTIONS"
                     :key="option.value"
@@ -588,13 +750,19 @@ onBeforeUnmount(() => {
             </div>
 
             <div v-else-if="submissions.length" class="works-grid">
-              <article v-for="item in submissions" :key="item.id" class="work-card">
+              <article
+                v-for="(item, index) in submissions"
+                :key="item.id"
+                class="work-card list-land-item"
+                :style="landStyle(index)"
+                :data-work-id="item.id"
+              >
                 <button
                   type="button"
                   class="work-card__image-btn"
                   :disabled="Boolean(broken[item.id])"
                   :aria-label="`查看 NO.${workNo(item.id)} 大图`"
-                  @click="openLightbox(item)"
+                  @click="openLightbox(item, submissions, $event)"
                 >
                   <img
                     v-if="!broken[item.id]"
@@ -696,20 +864,27 @@ onBeforeUnmount(() => {
           </section>
         </aside>
       </div>
+      </div>
 
-      <Transition name="lightbox">
-        <div
-          v-if="lightboxItem"
-          class="lightbox"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="`作品 NO.${workNo(lightboxItem.id)} 大图`"
-          @click.self="closeLightbox"
-        >
-          <button type="button" class="lightbox__close" aria-label="关闭大图" @click="closeLightbox">×</button>
-          <div class="lightbox__frame">
+      <div
+        v-if="lightboxItem"
+        ref="lightboxRef"
+        class="lightbox"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`作品 NO.${workNo(lightboxItem.id)} 大图`"
+        @click.self="closeLightbox"
+      >
+        <button ref="lightboxClose" type="button" class="lightbox__close" aria-label="关闭大图" @click="closeLightbox">×</button>
+        <div ref="lightboxStage" class="lightbox__stage">
+          <div ref="lightboxFrame" class="lightbox__frame">
             <button type="button" class="lightbox__nav" :disabled="!canStep(-1)" aria-label="上一张" @click="stepLightbox(-1)">‹</button>
-            <img :src="lightboxItem.url" :alt="`${lightboxItem.nickname} 的作品`" />
+            <img
+              ref="lightboxImage"
+              :src="lightboxItem.url"
+              :alt="`${lightboxItem.nickname} 的作品`"
+              draggable="false"
+            />
             <button type="button" class="lightbox__nav" :disabled="!canStep(1)" aria-label="下一张" @click="stepLightbox(1)">›</button>
           </div>
           <div class="lightbox__bar">
@@ -733,7 +908,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-      </Transition>
+      </div>
 
       <Transition name="submit-modal">
         <div v-if="submitOpen" class="submit-modal" role="dialog" aria-modal="true" aria-label="活动投稿" @click.self="closeSubmit">
@@ -788,6 +963,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .activity-page {
   padding: 28px 0 20px;
+}
+
+.activity-body {
+  display: contents;
 }
 
 .hero {
@@ -1115,8 +1294,13 @@ onBeforeUnmount(() => {
 }
 
 .sort-tabs {
+  position: relative;
   display: flex;
   gap: 6px;
+  --tab-indicator-bg: var(--violet);
+  --tab-indicator-border: 2px solid var(--ink);
+  --tab-indicator-shadow: 2px 2px 0 var(--ink);
+  --tab-indicator-radius: 4px;
 }
 
 .sort-tab {
@@ -1140,6 +1324,13 @@ onBeforeUnmount(() => {
   background: var(--violet);
   color: #fff;
   box-shadow: 2px 2px 0 var(--ink);
+}
+
+.sort-tabs.has-sliding-tabs .sort-tab.is-active {
+  border-width: 1.5px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
 }
 
 .works-grid {
@@ -1443,6 +1634,7 @@ onBeforeUnmount(() => {
 
 .lightbox__close {
   position: absolute;
+  z-index: 3;
   top: 14px;
   right: 16px;
   display: grid;
@@ -1457,12 +1649,27 @@ onBeforeUnmount(() => {
   line-height: 1;
 }
 
+.lightbox__stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-height: 0;
+  max-width: 100%;
+}
+
 .lightbox__frame {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 0;
   max-width: 100%;
+  touch-action: none;
+  user-select: none;
 }
 
 .lightbox__frame img {
@@ -1472,6 +1679,8 @@ onBeforeUnmount(() => {
   border: 2px solid var(--ink);
   background: var(--paper-2);
   object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .lightbox__nav {
@@ -1525,16 +1734,6 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   font-size: 11px;
   color: var(--muted);
-}
-
-.lightbox-enter-active,
-.lightbox-leave-active {
-  transition: opacity 0.18s var(--ease);
-}
-
-.lightbox-enter-from,
-.lightbox-leave-to {
-  opacity: 0;
 }
 
 .submit-modal {

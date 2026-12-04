@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { addComic, fetchComics, uploadCover } from '../api/comic'
 import {
   addActivity,
@@ -17,10 +17,19 @@ import {
 import { fetchFreehands, fetchImages } from '../api/media'
 import { useAuthStore } from '../stores/auth'
 import { toast } from '../composables/useToast'
+import { useSlidingIndicator } from '../composables/useSlidingIndicator'
+import { landStyle, scrollListTo } from '../utils/listLanding'
 
 const auth = useAuthStore()
 
 const activeTab = ref('comics')
+const adminTabs = ref(null)
+const adminPanel = ref(null)
+
+useSlidingIndicator(adminTabs, {
+  tabSelector: '.admin-tab',
+  activeSelector: '.admin-tab.is-active'
+})
 
 const comics = ref([])
 const comicsLoading = ref(true)
@@ -172,11 +181,13 @@ async function removeMedia(item) {
   }
 }
 
-function changeMediaPage(delta) {
+async function changeMediaPage(delta) {
   const next = mediaPageNum.value + delta
   if (next < 1 || next > mediaTotalPages.value) return
   mediaPageNum.value = next
-  loadMedia()
+  await loadMedia()
+  await nextTick()
+  scrollListTo(adminPanel.value)
 }
 
 function switchTab(tab) {
@@ -411,23 +422,29 @@ async function removeUser(user) {
   }
 }
 
-function searchUsers() {
+async function searchUsers() {
   pageNum.value = 1
-  loadUsers()
+  await loadUsers()
+  await nextTick()
+  scrollListTo(adminPanel.value)
 }
 
-function changePage(delta) {
+async function changePage(delta) {
   const next = pageNum.value + delta
   if (next < 1 || next > totalPages.value) return
   pageNum.value = next
-  loadUsers()
+  await loadUsers()
+  await nextTick()
+  scrollListTo(adminPanel.value)
 }
 
-function changeComicPage(delta) {
+async function changeComicPage(delta) {
   const next = comicPageNum.value + delta
   if (next < 1 || next > comicTotalPages.value) return
   comicPageNum.value = next
-  loadComics()
+  await loadComics()
+  await nextTick()
+  scrollListTo(adminPanel.value)
 }
 
 function formatDate(value) {
@@ -478,7 +495,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
         </div>
       </header>
 
-      <div class="admin-tabs" role="tablist">
+      <div ref="adminTabs" class="admin-tabs" role="tablist">
         <button type="button" class="admin-tab" :class="{ 'is-active': activeTab === 'comics' }" @click="switchTab('comics')">
           漫画管理
         </button>
@@ -499,7 +516,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
         <button v-else-if="activeTab === 'activities'" type="button" class="btn btn--primary btn--sm" @click="openActivityModal()">新建活动</button>
       </div>
 
-      <section v-if="activeTab === 'comics'" class="admin-panel">
+      <section v-if="activeTab === 'comics'" ref="adminPanel" class="admin-panel">
         <div v-if="lastCreated" class="notice">
           <span class="notice__mark">✓</span>
           <div>
@@ -531,7 +548,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
           <div class="table__head">
             <span>ID</span><span>封面</span><span>漫画名</span><span>总话数</span><span>排序</span><span>操作</span>
           </div>
-          <div v-for="comic in comics" :key="comic.id" class="table__row">
+          <div v-for="(comic, index) in comics" :key="comic.id" class="table__row list-land-item" :style="landStyle(index)">
             <span class="table__id">NO.{{ String(comic.id).padStart(3, '0') }}</span>
             <span class="table__cover">
               <img v-if="comic.cover" :src="comic.cover" alt="" loading="lazy" />
@@ -554,7 +571,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
         </div>
       </section>
 
-      <section v-else-if="isMediaTab" class="admin-panel">
+      <section v-else-if="isMediaTab" ref="adminPanel" class="admin-panel">
         <div class="media-tools">
           <p class="media-tools__hint">共 {{ mediaTotal }} 条{{ mediaLabel }}，可修改类别或删除。</p>
           <button type="button" class="btn btn--ghost btn--sm" @click="loadMedia">刷新</button>
@@ -582,7 +599,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
             <div class="table__head">
               <span>ID</span><span>缩略图</span><span>类别</span><span>作者 ID</span><span>点赞</span><span>操作</span>
             </div>
-            <div v-for="item in mediaItems" :key="item.id" class="table__row">
+            <div v-for="(item, index) in mediaItems" :key="item.id" class="table__row list-land-item" :style="landStyle(index)">
               <span class="table__id">NO.{{ String(item.id).padStart(3, '0') }}</span>
               <span class="media-thumb">
                 <a :href="item.url" target="_blank" rel="noreferrer">
@@ -630,7 +647,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
         </template>
       </section>
 
-      <section v-else-if="activeTab === 'activities'" class="admin-panel">
+      <section v-else-if="activeTab === 'activities'" ref="adminPanel" class="admin-panel">
         <div class="media-tools">
           <p class="media-tools__hint">共 {{ activities.length }} 个活动；关闭“发布”时保存为草稿，把截止时间改到过去即可提前结束。</p>
           <button type="button" class="btn btn--ghost btn--sm" @click="loadActivities">刷新</button>
@@ -658,7 +675,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
           <div class="table__head">
             <span>ID</span><span>封面</span><span>活动</span><span>起止时间</span><span>状态</span><span>操作</span>
           </div>
-          <div v-for="item in activities" :key="item.id" class="table__row">
+          <div v-for="(item, index) in activities" :key="item.id" class="table__row list-land-item" :style="landStyle(index)">
             <span class="table__id">NO.{{ String(item.id).padStart(3, '0') }}</span>
             <span class="table__cover">
               <img v-if="item.coverUrl" :src="item.coverUrl" alt="" loading="lazy" />
@@ -678,7 +695,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
         </div>
       </section>
 
-      <section v-else-if="activeTab === 'users'" class="admin-panel">
+      <section v-else-if="activeTab === 'users'" ref="adminPanel" class="admin-panel">
         <div class="user-tools">
           <form class="user-search" @submit.prevent="searchUsers">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
@@ -713,7 +730,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
             <div class="table__head">
               <span>用户</span><span>用户名</span><span>邮箱</span><span>角色</span><span>状态</span><span>注册时间</span><span>操作</span>
             </div>
-            <div v-for="user in users" :key="user.id" class="table__row">
+            <div v-for="(user, index) in users" :key="user.id" class="table__row list-land-item" :style="landStyle(index)">
               <span class="user-cell">
                 <img v-if="user.avatar" :src="user.avatar" alt="" class="user-cell__avatar" />
                 <i v-else class="user-cell__avatar user-cell__avatar--text">{{ (user.nickname || user.username).slice(0, 1) }}</i>
@@ -979,10 +996,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
 }
 
 .admin-tabs {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 7px;
   margin-top: 18px;
+  --tab-indicator-bg: var(--ink);
+  --tab-indicator-border: 2px solid var(--ink);
+  --tab-indicator-shadow: none;
+  --tab-indicator-radius: 4px;
 }
 
 .admin-tab {
@@ -993,12 +1015,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
   color: var(--ink-2);
   font-size: 12.5px;
   font-weight: 800;
-  transition: background 0.14s, color 0.14s;
+  transition: color 0.14s;
 }
 
 .admin-tab.is-active {
   background: var(--ink);
   color: #fff;
+}
+
+.admin-tabs.has-sliding-tabs .admin-tab.is-active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .admin-tabs__spacer {

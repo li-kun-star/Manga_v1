@@ -14,6 +14,14 @@ import {
   validateImageFile
 } from '../api/media'
 import { toast } from '../composables/useToast'
+import {
+  lockMediaScroll,
+  unlockMediaScroll,
+  useMediaDragDismiss,
+  useMediaMorph
+} from '../composables/useMediaMorph'
+import { useSlidingIndicator } from '../composables/useSlidingIndicator'
+import { landStyle, scrollListTo } from '../utils/listLanding'
 import ActivityBanner from '../components/ActivityBanner.vue'
 import { toggleLike } from '../api/like'
 import { useAuthStore } from '../stores/auth'
@@ -67,7 +75,13 @@ const loading = ref(true)
 const error = ref('')
 const categories = ref([])
 const activeCategoryId = ref(null)
+const categoryTabs = ref(null)
 const broken = reactive({})
+
+useSlidingIndicator(categoryTabs, {
+  tabSelector: '.category-tab',
+  activeSelector: '.category-tab.is-active'
+})
 
 const MAX_UPLOAD_COUNT = 9
 const uploadOpen = ref(false)
@@ -90,16 +104,31 @@ const categoryMatches = computed(() => {
 const detailOpen = ref(false)
 const detailId = ref(null)
 const detailItem = ref(null)
+const detailSeed = ref(null)
 const detailError = ref('')
 const detailLoading = ref(false)
+const detailBroken = ref(false)
+const detailClosing = ref(false)
 const likeBusy = ref(false)
 const likeError = ref('')
+const detailBackdrop = ref(null)
+const detailImageWrap = ref(null)
+const detailImage = ref(null)
+
+const detailImageUrl = computed(() => detailSeed.value?.url || detailItem.value?.url || '')
+const morph = useMediaMorph()
+const drag = useMediaDragDismiss({
+  getBackdrop: () => detailBackdrop.value,
+  getTransform: () => detailDialog.value,
+  onDismiss: () => closeDetail()
+})
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 const activeSortLabel = computed(() => SORT_OPTIONS.find((option) => option.value === sort.value)?.label || '最新')
 const modalOpen = computed(() => uploadOpen.value || detailOpen.value)
 const uploadDialog = ref(null)
 const detailDialog = ref(null)
+const toolbarRef = ref(null)
 const pageContent = ref(null)
 const listGate = createRequestGate()
 const categoryGate = createRequestGate()
@@ -146,24 +175,28 @@ async function loadCategories() {
   }
 }
 
-function selectCategory(categoryId) {
+async function selectCategory(categoryId) {
   const next = categoryId || null
   if (activeCategoryId.value === next) return
   activeCategoryId.value = next
   pageNum.value = 1
-  load()
+  await load()
+  await nextTick()
+  scrollListTo(toolbarRef.value)
 }
 
 function toggleSortMenu() {
   sortOpen.value = !sortOpen.value
 }
 
-function selectSort(value) {
+async function selectSort(value) {
   sortOpen.value = false
   if (sort.value === value) return
   sort.value = value
   pageNum.value = 1
-  load()
+  await load()
+  await nextTick()
+  scrollListTo(toolbarRef.value)
 }
 
 function handleDocumentClick(event) {
@@ -172,11 +205,13 @@ function handleDocumentClick(event) {
   sortOpen.value = false
 }
 
-function changePage(delta) {
+async function changePage(delta) {
   const next = pageNum.value + delta
   if (next < 1 || next > totalPages.value) return
   pageNum.value = next
-  load()
+  await load()
+  await nextTick()
+  scrollListTo(toolbarRef.value)
 }
 
 function mediaKey(item) {
@@ -262,6 +297,17 @@ function removeUploadItem(index) {
   if (!uploadItems.value.length) uploadError.value = ''
 }
 
+function positionLeavingUpload(element) {
+  const grid = element.parentElement
+  if (!grid) return
+  const gridRect = grid.getBoundingClientRect()
+  const rect = element.getBoundingClientRect()
+  element.style.left = `${rect.left - gridRect.left}px`
+  element.style.top = `${rect.top - gridRect.top}px`
+  element.style.width = `${rect.width}px`
+  element.style.height = `${rect.height}px`
+}
+
 async function submitUpload() {
   uploadError.value = ''
   if (!uploadItems.value.length) {
@@ -317,22 +363,11 @@ async function submitUpload() {
   }
 }
 
-async function openDetail(id, event) {
-  if (!auth.isLoggedIn) {
-    toast('请先登录', 'error')
-    await router.push({ name: 'login', query: { redirect: route.fullPath } })
-    return
-  }
-  if (!detailOpen.value) previousFocus = event?.currentTarget || document.activeElement
+async function loadDetail(id) {
   const current = config.value
   const isCurrent = detailGate.begin()
-  detailId.value = id
-  detailItem.value = null
-  detailError.value = ''
-  likeError.value = ''
-  likeBusy.value = false
   detailLoading.value = true
-  detailOpen.value = true
+  detailError.value = ''
   try {
     const data = await current.fetchDetail(id)
     if (!isCurrent()) return
@@ -344,12 +379,84 @@ async function openDetail(id, event) {
   }
 }
 
-function closeDetail() {
-  detailGate.invalidate()
-  detailOpen.value = false
+async function openDetail(id, event) {
+  if (!auth.isLoggedIn) {
+    toast('请先登录', 'error')
+    await router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  if (detailOpen.value || detailClosing.value) return
+
+  const current = config.value
+  const isCurrent = detailGate.begin()
+  const trigger = event?.currentTarget || document.activeElement
+  const sourceImage = trigger?.querySelector?.('img') || null
+  previousFocus = trigger
+  detailSeed.value = { id, url: sourceImage?.currentSrc || sourceImage?.src || '' }
+  detailBroken.value = false
+  detailId.value = id
   detailItem.value = null
+  detailError.value = ''
   likeError.value = ''
   likeBusy.value = false
+  detailLoading.value = true
+  detailOpen.value = true
+
+  await nextTick()
+  const morphing = morph.open({
+    sourceImgEl: sourceImage,
+    sourceFrameEl: trigger,
+    targetImgEl: detailImage.value,
+    targetFrameEl: detailImageWrap.value,
+    backdropEl: detailBackdrop.value,
+    hideSourceFrame: true,
+    contentEls: [detailDialog.value]
+  }).then(() => {
+    if (detailOpen.value && !detailClosing.value) drag.attach(detailImageWrap.value)
+  })
+
+  try {
+    const data = await current.fetchDetail(id)
+    if (isCurrent()) detailItem.value = data
+  } catch (err) {
+    if (isCurrent()) detailError.value = err.message
+  } finally {
+    if (isCurrent()) detailLoading.value = false
+  }
+  await morphing
+}
+
+function closeDetail() {
+  return runCloseDetail()
+}
+
+async function runCloseDetail() {
+  if (!detailOpen.value || detailClosing.value) return
+  detailClosing.value = true
+  detailGate.invalidate()
+  const source = previousFocus
+  const sourceImage = source?.isConnected ? source.querySelector?.('img') : null
+  const closing = morph.close({
+    sourceImgEl: sourceImage,
+    sourceFrameEl: source,
+    targetImgEl: detailImage.value,
+    targetFrameEl: detailImageWrap.value,
+    backdropEl: detailBackdrop.value,
+    hideSourceFrame: true,
+    contentEls: [detailDialog.value]
+  })
+  drag.reset()
+  await closing
+
+  detailOpen.value = false
+  detailItem.value = null
+  detailSeed.value = null
+  detailError.value = ''
+  detailLoading.value = false
+  detailBroken.value = false
+  likeError.value = ''
+  likeBusy.value = false
+  detailClosing.value = false
 }
 
 async function toggleDetailLike() {
@@ -422,12 +529,14 @@ watch(modalOpen, async (open) => {
   if (open) {
     if (!previousFocus) previousFocus = document.activeElement
     setBackgroundInert(true)
+    lockMediaScroll()
     await nextTick()
     const dialog = detailOpen.value ? detailDialog.value : uploadDialog.value
     const target = dialog?.querySelector('[data-autofocus]') || getFocusable(dialog)[0]
     target?.focus()
   } else {
     setBackgroundInert(false)
+    unlockMediaScroll()
     if (previousFocus?.isConnected) previousFocus.focus()
     previousFocus = null
   }
@@ -439,6 +548,8 @@ watch(
     listGate.invalidate()
     categoryGate.invalidate()
     detailGate.invalidate()
+    morph.cancel()
+    drag.detach()
     pageNum.value = 1
     categories.value = []
     activeCategoryId.value = null
@@ -462,6 +573,9 @@ onBeforeUnmount(() => {
   listGate.invalidate()
   categoryGate.invalidate()
   detailGate.invalidate()
+  morph.cancel()
+  drag.detach()
+  unlockMediaScroll()
   setBackgroundInert(false)
   uploadItems.value.forEach((item) => URL.revokeObjectURL(item.preview))
   window.removeEventListener('keydown', handleKey)
@@ -482,8 +596,8 @@ onBeforeUnmount(() => {
 
     <ActivityBanner v-if="props.type === 'freehand'" />
 
-    <div class="media-toolbar">
-      <div class="category-tabs" role="group" :aria-label="`按${config.noun}类别筛选`">
+    <div ref="toolbarRef" class="media-toolbar">
+      <div ref="categoryTabs" class="category-tabs" role="group" :aria-label="`按${config.noun}类别筛选`">
         <button type="button" class="category-tab" :class="{ 'is-active': !activeCategoryId }" :aria-pressed="!activeCategoryId" @click="selectCategory('')">全部</button>
         <button v-for="category in categories" :key="category.id" type="button" class="category-tab" :class="{ 'is-active': activeCategoryId === category.id }" :aria-pressed="activeCategoryId === category.id" @click="selectCategory(category.id)">{{ category.name }}</button>
       </div>
@@ -501,18 +615,21 @@ onBeforeUnmount(() => {
             {{ activeSortLabel }}
             <span class="sort-btn__caret" :class="{ 'is-open': sortOpen }" aria-hidden="true">⌄</span>
           </button>
-          <div v-if="sortOpen" ref="sortMenu" class="sort-menu" role="listbox" aria-label="排序方式">
-            <button
-              v-for="option in SORT_OPTIONS"
-              :key="option.value"
-              type="button"
-              class="sort-menu__item"
-              :class="{ 'is-active': sort === option.value }"
-              role="option"
-              :aria-selected="sort === option.value"
-              @click="selectSort(option.value)"
-            >{{ option.label }}</button>
-          </div>
+          <Transition name="sort-menu">
+            <div v-if="sortOpen" ref="sortMenu" class="sort-menu" role="listbox" aria-label="排序方式">
+              <button
+                v-for="(option, index) in SORT_OPTIONS"
+                :key="option.value"
+                type="button"
+                class="sort-menu__item menu-item-in"
+                :class="{ 'is-active': sort === option.value }"
+                :style="{ '--item-index': index, '--menu-delay': '120ms' }"
+                role="option"
+                :aria-selected="sort === option.value"
+                @click="selectSort(option.value)"
+              >{{ option.label }}</button>
+            </div>
+          </Transition>
         </div>
         <span class="media-total">共 {{ total }} 张</span>
       </div>
@@ -533,10 +650,11 @@ onBeforeUnmount(() => {
 
     <div v-else-if="items.length" class="media-grid">
       <button
-        v-for="item in items"
+        v-for="(item, index) in items"
         :key="mediaKey(item)"
         type="button"
-        class="media-card"
+        class="media-card list-land-item"
+        :style="landStyle(index)"
         :aria-label="`${item.category || `${config.noun} ${item.id}`}，查看大图`"
         @click="openDetail(item.id, $event)"
       >
@@ -582,14 +700,27 @@ onBeforeUnmount(() => {
               </span>
             </button>
             <input ref="uploadInput" type="file" class="sr-only" tabindex="-1" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" @change="handleFiles" />
-            <div v-if="uploadItems.length" class="upload-grid" role="list" aria-label="待上传图片">
-              <div v-for="(item, index) in uploadItems" :key="item.key" class="upload-item" role="listitem">
+            <TransitionGroup
+              name="upload-item"
+              tag="div"
+              class="upload-grid"
+              role="list"
+              aria-label="待上传图片"
+              @before-leave="positionLeavingUpload"
+            >
+              <div
+                v-for="(item, index) in uploadItems"
+                :key="item.key"
+                class="upload-item"
+                role="listitem"
+                :style="{ '--upload-delay': `${Math.min(index * 28, 200)}ms` }"
+              >
                 <img :src="item.preview" :alt="item.file.name" />
                 <button type="button" class="upload-item__remove" :aria-label="`移除 ${item.file.name}`" :disabled="uploading" @click="removeUploadItem(index)">×</button>
                 <span class="upload-item__name" :title="item.file.name">{{ item.file.name }}</span>
                 <small v-if="item.error" class="upload-item__error">{{ item.error }}</small>
               </div>
-            </div>
+            </TransitionGroup>
             <label class="field">
               <span>类别</span>
               <input v-model="uploadCategory" class="input" type="text" maxlength="50" placeholder="选择下方类别，或输入新类别" />
@@ -620,29 +751,38 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
 
-    <Transition name="media-modal">
-      <div v-if="detailOpen" class="media-modal" role="dialog" aria-modal="true" :aria-label="`${config.noun}详情`" @click.self="closeDetail">
-        <div ref="detailDialog" class="media-modal__card detail-card">
-          <header class="media-modal__head">
-            <h2>{{ config.noun }}详情</h2>
-            <button type="button" class="modal-close" aria-label="关闭" @click="closeDetail">×</button>
-          </header>
+    <div v-if="detailOpen" ref="detailBackdrop" class="media-modal" role="dialog" aria-modal="true" :aria-label="`${config.noun}详情`" @click.self="closeDetail">
+      <div ref="detailDialog" class="media-modal__card detail-card">
+        <header class="media-modal__head">
+          <h2>{{ config.noun }}详情</h2>
+          <button type="button" class="modal-close" aria-label="关闭" @click="closeDetail">×</button>
+        </header>
 
-          <div v-if="detailLoading" class="detail-loading">
-            <div class="skeleton" style="aspect-ratio: 4 / 3"></div>
-            <div class="skeleton" style="height: 40px"></div>
+        <div v-if="detailSeed || detailItem" class="detail-layout">
+          <div ref="detailImageWrap" class="detail-image">
+            <img
+              v-if="detailImageUrl && !detailBroken"
+              ref="detailImage"
+              :src="detailImageUrl"
+              :alt="`${config.noun} ${detailSeed?.id || detailItem?.id}`"
+              draggable="false"
+              @error="detailBroken = true"
+            />
+            <span v-else class="detail-image__fallback">图片暂时无法显示</span>
           </div>
-
-          <div v-else-if="detailError && !detailItem" class="detail-error">
-            <p class="error-text" role="alert">{{ detailError }}</p>
-            <button type="button" class="btn btn--ghost btn--sm" @click="openDetail(detailId, $event)">重新加载</button>
-          </div>
-
-          <div v-else-if="detailItem" class="detail-layout">
-            <div class="detail-image">
-              <img :src="detailItem.url" :alt="`${config.noun} ${detailItem.id}`" />
+          <div class="detail-info" :class="{ 'detail-info--no-uploader': !detailItem?.uploader }">
+            <div v-if="detailLoading" class="detail-info__state">
+              <div class="skeleton" style="height: 28px; width: 62%"></div>
+              <div class="skeleton" style="height: 40px; width: 100%"></div>
+              <div class="skeleton" style="height: 36px; width: 72%"></div>
             </div>
-            <div class="detail-info" :class="{ 'detail-info--no-uploader': !detailItem.uploader }">
+
+            <div v-else-if="detailError && !detailItem" class="detail-info__state">
+              <p class="error-text" role="alert">{{ detailError }}</p>
+              <button type="button" class="btn btn--ghost btn--sm" @click="loadDetail(detailId)">重新加载</button>
+            </div>
+
+            <template v-else-if="detailItem">
               <span class="chip">NO.{{ String(detailItem.id).padStart(4, '0') }}</span>
               <div v-if="detailItem.uploader" class="uploader">
                 <img v-if="detailItem.uploader.avatar" :src="detailItem.uploader.avatar" alt="" />
@@ -669,11 +809,11 @@ onBeforeUnmount(() => {
               </div>
               <p v-if="likeError" class="error-text" role="alert">{{ likeError }}</p>
               <p v-if="detailError" class="error-text" role="alert">{{ detailError }}</p>
-            </div>
+            </template>
           </div>
         </div>
       </div>
-    </Transition>
+    </div>
   </div>
 </template>
 
@@ -713,10 +853,15 @@ onBeforeUnmount(() => {
 }
 
 .category-tabs {
+  position: relative;
   display: flex;
   flex: 1;
   flex-wrap: wrap;
   gap: 8px;
+  --tab-indicator-bg: var(--violet);
+  --tab-indicator-border: 2px solid var(--ink);
+  --tab-indicator-shadow: 2px 2px 0 var(--ink);
+  --tab-indicator-radius: 4px;
 }
 
 .category-tab {
@@ -740,6 +885,13 @@ onBeforeUnmount(() => {
   background: var(--violet);
   color: #fff;
   box-shadow: 2px 2px 0 var(--ink);
+}
+
+.category-tabs.has-sliding-tabs .category-tab.is-active {
+  border-width: 1.5px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
 }
 
 .media-total {
@@ -798,6 +950,40 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   background: var(--paper);
   box-shadow: 4px 4px 0 var(--ink);
+  transform-origin: top right;
+}
+
+.sort-menu-enter-active {
+  transition: opacity 380ms var(--ease), transform 380ms var(--ease);
+}
+
+.sort-menu-leave-active {
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.sort-menu-enter-from,
+.sort-menu-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.94);
+}
+
+@media (min-width: 761px) {
+  .sort-menu-enter-active {
+    transition-duration: 260ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sort-menu-enter-active,
+  .sort-menu-leave-active {
+    transition: opacity 150ms ease !important;
+  }
+
+  .sort-menu-enter-from,
+  .sort-menu-leave-to {
+    opacity: 0;
+    transform: none;
+  }
 }
 
 .sort-menu__item {
@@ -903,6 +1089,8 @@ onBeforeUnmount(() => {
 }
 
 .media-modal__card {
+  position: relative;
+  z-index: 1;
   width: min(560px, 100%);
   max-height: 92vh;
   overflow-y: auto;
@@ -960,6 +1148,7 @@ onBeforeUnmount(() => {
   background-color: var(--paper);
   background-image: radial-gradient(circle, rgba(23, 19, 31, 0.08) 1px, transparent 1px);
   background-size: 12px 12px;
+  transition: min-height 320ms var(--ease), background-color 0.14s;
 }
 
 .upload-picker:hover {
@@ -971,9 +1160,61 @@ onBeforeUnmount(() => {
 }
 
 .upload-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 10px;
+}
+
+.upload-grid:empty {
+  display: none;
+}
+
+.upload-item-enter-active {
+  transition: opacity 300ms var(--ease), transform 300ms var(--ease);
+  transition-delay: var(--upload-delay, 0ms);
+}
+
+.upload-grid .upload-item-leave-active {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.upload-item-enter-from {
+  opacity: 0;
+  transform: scale(0.9) translateY(6px);
+}
+
+.upload-item-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}
+
+.upload-item-move {
+  transition: transform 320ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-item-enter-active {
+    transition: opacity 150ms ease !important;
+    transition-delay: 0ms !important;
+  }
+
+  .upload-item-leave-active {
+    transition: opacity 150ms ease !important;
+  }
+
+  .upload-item-enter-from,
+  .upload-item-leave-to {
+    opacity: 0;
+    transform: none;
+  }
+
+  .upload-item-move {
+    transition: none !important;
+  }
 }
 
 .upload-item {
@@ -1096,12 +1337,29 @@ onBeforeUnmount(() => {
   background-color: var(--paper);
   background-image: radial-gradient(circle, rgba(23, 19, 31, 0.08) 1px, transparent 1px);
   background-size: 12px 12px;
+  touch-action: none;
+  user-select: none;
 }
 
 .detail-image img {
   width: 100%;
   max-height: 62vh;
   object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.detail-image__fallback {
+  padding: 22px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.detail-info__state {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
 }
 
 .detail-info {
@@ -1213,21 +1471,6 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
 }
 
-.detail-loading {
-  display: grid;
-  grid-template-columns: 1.35fr 0.65fr;
-  gap: 22px;
-  padding: 22px;
-}
-
-.detail-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding: 42px 20px;
-}
-
 .media-modal-enter-active,
 .media-modal-leave-active {
   transition: opacity 0.18s ease;
@@ -1291,13 +1534,16 @@ onBeforeUnmount(() => {
     margin-bottom: 12px;
   }
 
-  .detail-layout,
-  .detail-loading {
+  .detail-layout {
     grid-template-columns: 1fr;
   }
 
   .detail-image {
     min-height: 0;
+  }
+
+  .detail-info__state {
+    flex: 0 0 100%;
   }
 
   /* 移动端：上传者与点赞按钮合并到同一行，昵称过长时截断 */
@@ -1345,7 +1591,7 @@ onBeforeUnmount(() => {
   }
 
   .detail-category,
-  .detail-info .error-text {
+  .detail-info > .error-text {
     order: 4;
     flex: 0 0 100%;
   }

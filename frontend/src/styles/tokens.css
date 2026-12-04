@@ -29,4 +29,9 @@
 
   --header-h: 64px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-morph: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-media-open: 520ms;
+  --motion-media-close: 460ms;
+  --motion-tab: 420ms;
+  --motion-list: 380ms;
 }

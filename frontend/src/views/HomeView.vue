@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchComics } from '../api/comic'
 import { toggleLike } from '../api/like'
@@ -8,8 +8,15 @@ import ActivityBanner from '../components/ActivityBanner.vue'
 import ComicCard from '../components/ComicCard.vue'
 import MediaCard from '../components/MediaCard.vue'
 import { toast } from '../composables/useToast'
+import {
+  lockMediaScroll,
+  unlockMediaScroll,
+  useMediaDragDismiss,
+  useMediaMorph
+} from '../composables/useMediaMorph'
 import { useAuthStore } from '../stores/auth'
 import { createRequestGate } from '../utils/requestGate'
+import { landStyle } from '../utils/listLanding'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -49,15 +56,31 @@ const preview = reactive({
   type: 'image',
   id: null,
   item: null,
+  seed: null,
   loading: false,
   error: '',
   broken: false
 })
 const previewClose = ref(null)
+const previewBackdrop = ref(null)
+const previewCard = ref(null)
+const previewImageWrap = ref(null)
+const previewImage = ref(null)
+const homeContent = ref(null)
+const previewClosing = ref(false)
 const previewGate = createRequestGate()
 const likeBusy = ref(false)
 const likeError = ref('')
 let previousFocus = null
+
+const morph = useMediaMorph()
+const drag = useMediaDragDismiss({
+  getBackdrop: () => previewBackdrop.value,
+  getTransform: () => previewCard.value,
+  onDismiss: () => closePreview()
+})
+
+const previewImageUrl = computed(() => preview.seed?.url || preview.item?.url || '')
 
 async function loadComics() {
   loading.value = true
@@ -94,9 +117,12 @@ async function openMedia(type, id, event) {
     await router.push({ name: 'login', query: { redirect: route.fullPath } })
     return
   }
+  if (preview.open || previewClosing.value) return
 
-  if (!preview.open) previousFocus = event?.currentTarget || document.activeElement
-  const isCurrent = previewGate.begin()
+  const trigger = event?.currentTarget || document.activeElement
+  const sourceImage = trigger?.querySelector?.('img') || null
+  previousFocus = trigger
+  preview.seed = { url: sourceImage?.currentSrc || sourceImage?.src || '' }
   preview.type = type
   preview.id = id
   preview.item = null
@@ -106,9 +132,31 @@ async function openMedia(type, id, event) {
   preview.open = true
   likeError.value = ''
   likeBusy.value = false
+  lockMediaScroll()
+  setBackgroundInert(true)
+
   await nextTick()
   previewClose.value?.focus()
 
+  const morphing = morph.open({
+    sourceImgEl: sourceImage,
+    sourceFrameEl: trigger,
+    targetImgEl: previewImage.value,
+    targetFrameEl: previewImageWrap.value,
+    backdropEl: previewBackdrop.value,
+    hideSourceFrame: true,
+    contentEls: [previewCard.value]
+  }).then(() => {
+    if (preview.open && !previewClosing.value) drag.attach(previewImageWrap.value)
+  })
+
+  await Promise.all([loadPreviewDetail(type, id), morphing])
+}
+
+async function loadPreviewDetail(type, id) {
+  const isCurrent = previewGate.begin()
+  preview.loading = true
+  preview.error = ''
   try {
     const data = await MEDIA_CONFIG[type].fetchDetail(id)
     if (isCurrent()) preview.item = data
@@ -119,16 +167,77 @@ async function openMedia(type, id, event) {
   }
 }
 
-function closePreview() {
+async function closePreview() {
+  if (!preview.open || previewClosing.value) return
+  previewClosing.value = true
   previewGate.invalidate()
+  const source = previousFocus
+  const sourceImage = source?.isConnected ? source.querySelector?.('img') : null
+  const closing = morph.close({
+    sourceImgEl: sourceImage,
+    sourceFrameEl: source,
+    targetImgEl: previewImage.value,
+    targetFrameEl: previewImageWrap.value,
+    backdropEl: previewBackdrop.value,
+    hideSourceFrame: true,
+    contentEls: [previewCard.value]
+  })
+  drag.reset()
+  await closing
+
   preview.open = false
   preview.item = null
+  preview.seed = null
+  preview.loading = false
+  preview.error = ''
+  preview.broken = false
   likeError.value = ''
   likeBusy.value = false
+  previewClosing.value = false
+  unlockMediaScroll()
+  setBackgroundInert(false)
   nextTick(() => {
     if (previousFocus?.isConnected) previousFocus.focus()
     previousFocus = null
   })
+}
+
+function setBackgroundInert(inert) {
+  const elements = [homeContent.value, document.querySelector('.site-header'), document.querySelector('.site-footer')]
+  elements.filter(Boolean).forEach((element) => {
+    if (inert) element.setAttribute('inert', '')
+    else element.removeAttribute('inert')
+  })
+}
+
+function getFocusable(dialog) {
+  if (!dialog) return []
+  const selector = 'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+  return Array.from(dialog.querySelectorAll(selector)).filter((element) => element.getClientRects().length)
+}
+
+function handleKey(event) {
+  if (event.key === 'Escape' && preview.open && !previewClosing.value) {
+    closePreview()
+    return
+  }
+  if (event.key !== 'Tab' || !preview.open) return
+  const dialog = previewCard.value
+  const focusable = getFocusable(dialog)
+  if (!focusable.length) return
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  const active = document.activeElement
+  if (!dialog?.contains(active)) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+  } else if (event.shiftKey && active === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 
 async function togglePreviewLike() {
@@ -152,9 +261,6 @@ async function togglePreviewLike() {
   }
 }
 
-function handleKey(event) {
-  if (event.key === 'Escape' && preview.open) closePreview()
-}
 
 onMounted(() => {
   loadComics()
@@ -165,12 +271,16 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   previewGate.invalidate()
+  morph.cancel()
+  drag.detach()
+  unlockMediaScroll()
+  setBackgroundInert(false)
   window.removeEventListener('keydown', handleKey)
 })
 </script>
 
 <template>
-  <div class="home">
+  <div ref="homeContent" class="home">
     <div class="container">
       <ActivityBanner class="home-activity" />
 
@@ -195,7 +305,13 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else-if="comics.length" class="shelf">
-          <ComicCard v-for="comic in comics" :key="comic.id" :comic="comic" />
+          <ComicCard
+            v-for="(comic, index) in comics"
+            :key="comic.id"
+            :comic="comic"
+            class="list-land-item"
+            :style="landStyle(index)"
+          />
         </div>
 
         <div v-else class="state">
@@ -226,10 +342,12 @@ onBeforeUnmount(() => {
 
         <div v-else-if="media[type].items.length" class="media-stream">
           <MediaCard
-            v-for="item in media[type].items"
+            v-for="(item, index) in media[type].items"
             :key="`${type}:${item.id}`"
             :item="item"
             :noun="MEDIA_CONFIG[type].noun"
+            class="list-land-item"
+            :style="landStyle(index)"
             @select="openMedia(type, item.id, $event)"
           />
         </div>
@@ -243,28 +361,38 @@ onBeforeUnmount(() => {
     </div>
 
     <Teleport to="body">
-      <div v-if="preview.open" class="preview" @click.self="closePreview">
-        <article class="preview__dialog" role="dialog" aria-modal="true" aria-labelledby="media-preview-title">
+      <div v-if="preview.open" ref="previewBackdrop" class="preview" @click.self="closePreview">
+        <article ref="previewCard" class="preview__dialog" role="dialog" aria-modal="true" aria-labelledby="media-preview-title">
           <button ref="previewClose" type="button" class="preview__close" aria-label="关闭详情" @click="closePreview">×</button>
 
-          <div v-if="preview.loading" class="state preview__state">
-            <span class="state__mark">…</span>
-            <h3>正在加载详情</h3>
+          <div ref="previewImageWrap" class="preview__image">
+            <img
+              v-if="previewImageUrl && !preview.broken"
+              ref="previewImage"
+              :src="previewImageUrl"
+              :alt="preview.item?.category || MEDIA_CONFIG[preview.type].noun"
+              draggable="false"
+              @error="preview.broken = true"
+            />
+            <span v-else>图片暂时无法显示</span>
           </div>
 
-          <div v-else-if="preview.error" class="state preview__state" role="alert">
-            <span class="state__mark">!</span>
-            <h3>详情加载失败</h3>
-            <p>{{ preview.error }}</p>
-            <button type="button" class="btn btn--ghost btn--sm" @click="openMedia(preview.type, preview.id)">重新加载</button>
-          </div>
-
-          <template v-else-if="preview.item">
-            <div class="preview__image">
-              <img v-if="!preview.broken" :src="preview.item.url" :alt="preview.item.category || MEDIA_CONFIG[preview.type].noun" @error="preview.broken = true" />
-              <span v-else>图片暂时无法显示</span>
+          <div class="preview__body" :class="{ 'preview__body--no-uploader': !preview.item?.uploader }">
+            <div v-if="preview.loading" class="preview__state-block">
+              <span class="preview__tag">{{ MEDIA_CONFIG[preview.type].noun }}</span>
+              <h2 id="media-preview-title">正在加载详情</h2>
+              <div class="skeleton" style="height: 36px; width: 72%"></div>
+              <div class="skeleton" style="height: 14px; width: 46%"></div>
             </div>
-            <div class="preview__body" :class="{ 'preview__body--no-uploader': !preview.item.uploader }">
+
+            <div v-else-if="preview.error && !preview.item" class="preview__state-block" role="alert">
+              <span class="preview__tag">{{ MEDIA_CONFIG[preview.type].noun }}</span>
+              <h2 id="media-preview-title">详情加载失败</h2>
+              <p class="error-text">{{ preview.error }}</p>
+              <button type="button" class="btn btn--ghost btn--sm" @click="loadPreviewDetail(preview.type, preview.id)">重新加载</button>
+            </div>
+
+            <template v-else-if="preview.item">
               <span class="preview__tag">{{ MEDIA_CONFIG[preview.type].noun }}</span>
               <h2 id="media-preview-title">{{ preview.item.category || `${MEDIA_CONFIG[preview.type].noun} ${preview.item.id}` }}</h2>
               <div v-if="preview.item.uploader" class="uploader">
@@ -288,8 +416,8 @@ onBeforeUnmount(() => {
               </div>
               <p v-if="likeError" class="error-text" role="alert">{{ likeError }}</p>
               <small>NO.{{ String(preview.item.id).padStart(4, '0') }}</small>
-            </div>
-          </template>
+            </template>
+          </div>
         </article>
       </div>
     </Teleport>
@@ -343,6 +471,7 @@ onBeforeUnmount(() => {
 
 .preview__dialog {
   position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.6fr);
   width: min(900px, 100%);
@@ -375,6 +504,8 @@ onBeforeUnmount(() => {
   min-height: 420px;
   background: var(--paper-2);
   color: var(--muted);
+  touch-action: none;
+  user-select: none;
 }
 
 .preview__image img {
@@ -382,6 +513,8 @@ onBeforeUnmount(() => {
   height: 100%;
   max-height: calc(100vh - 52px);
   object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .preview__body {
@@ -489,10 +622,11 @@ onBeforeUnmount(() => {
   font-weight: 800;
 }
 
-.preview__state {
-  grid-column: 1 / -1;
-  min-height: 360px;
-  border: 0;
+.preview__state-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
 }
 
 @media (max-width: 900px) {
@@ -546,11 +680,15 @@ onBeforeUnmount(() => {
     row-gap: 12px;
   }
 
-  .preview__tag {
+  .preview__body > .preview__tag {
     order: 1;
   }
 
-  .preview__body h2 {
+  .preview__state-block {
+    flex: 0 0 100%;
+  }
+
+  .preview__body > h2 {
     order: 2;
     flex: 0 0 100%;
   }
@@ -586,7 +724,7 @@ onBeforeUnmount(() => {
     margin-left: 0;
   }
 
-  .preview__body .error-text {
+  .preview__body > .error-text {
     order: 5;
     flex: 0 0 100%;
   }

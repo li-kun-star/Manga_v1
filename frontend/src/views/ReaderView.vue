@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute, useRouter } from 'vue-router'
 import { fetchComic, fetchEpisodes } from '../api/comic'
 import { buildPageUrls, chapterLabel } from '../utils/comicAssets'
+import { useSlidingIndicator } from '../composables/useSlidingIndicator'
 
 const props = defineProps({
   comicId: { type: String, required: true },
@@ -35,6 +36,7 @@ const episodes = ref([])
 const loading = ref(true)
 const error = ref('')
 const mode = ref(readMode())
+const modeSwitch = ref(null)
 const currentPage = ref(1)
 const chrome = ref(true)
 const notice = ref('')
@@ -68,6 +70,11 @@ const visiblePages = computed(() => pages.value.filter((page) => Math.abs(page.p
 const seekFill = computed(() => {
   if (total.value <= 1) return '0%'
   return `${((currentPage.value - 1) / (total.value - 1)) * 100}%`
+})
+
+useSlidingIndicator(modeSwitch, {
+  tabSelector: 'button',
+  activeSelector: 'button[aria-pressed="true"]'
 })
 
 function pad(value) {
@@ -521,7 +528,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="reader__controls">
           <button type="button" :disabled="!prevEpisode" @click="goChapter(-1)">上一话</button>
-          <div class="mode-switch" role="group" aria-label="阅读模式">
+          <div ref="modeSwitch" class="mode-switch" role="group" aria-label="阅读模式">
             <button
               v-for="item in MODES"
               :key="item.value"
@@ -863,10 +870,15 @@ onBeforeUnmount(() => {
 }
 
 .mode-switch {
+  position: relative;
   display: flex;
   border: 1px solid rgba(255, 255, 255, 0.26);
   border-radius: var(--radius-xs);
   overflow: hidden;
+  --tab-indicator-bg: var(--paper);
+  --tab-indicator-border: 0;
+  --tab-indicator-shadow: none;
+  --tab-indicator-radius: 0;
 }
 
 .mode-switch button {
@@ -875,7 +887,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: rgba(255, 255, 255, 0.62);
   font-size: 12px;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease;
 }
 
 .mode-switch button + button {
@@ -890,6 +902,10 @@ onBeforeUnmount(() => {
   background: var(--paper);
   color: var(--ink);
   font-weight: 700;
+}
+
+.mode-switch.has-sliding-tabs button[aria-pressed='true'] {
+  background: transparent;
 }
 
 .reader__hint {
