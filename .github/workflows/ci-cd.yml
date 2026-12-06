@@ -134,16 +134,15 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          echo "=== 1. 远端目录创建（root 身份） ==="
+          echo "=== 1. 远端目录创建 ==="
           ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server 'mkdir -p /var/www/manga/releases && echo "目录已就绪"'
           
-          echo "=== 2. 上传后端 jar ==="
-          # 关键：添加 -O 参数，强制 scp 使用传统的 SCP 协议，不走 SFTP
-          scp -O -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 \
+          echo "=== 2. 上传后端 jar (rsync) ==="
+          rsync -avz --timeout=60 -e "ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30" \
             artifacts/backend/*.jar "manga-server:/var/www/manga/releases/app-$SHA.jar"
             
-          echo "=== 3. 上传前端 tar 包 ==="
-          scp -O -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 \
+          echo "=== 3. 上传前端 tar 包 (rsync) ==="
+          rsync -avz --timeout=60 -e "ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30" \
             artifacts/frontend/frontend-dist.tar.gz "manga-server:/tmp/manga-dist-$SHA.tar.gz"
             
           echo "=== 上传完成 ==="
