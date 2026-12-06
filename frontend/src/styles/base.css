@@ -6,6 +6,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   scroll-behavior: smooth;
 }
 
@@ -62,6 +63,11 @@ button {
   cursor: pointer;
 }
 
+button,
+a {
+  touch-action: manipulation;
+}
+
 ::selection {
   background: var(--violet);
   color: #fff;
@@ -107,6 +113,10 @@ button {
   color: var(--muted);
 }
 
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -135,13 +145,12 @@ button {
   font-weight: 800;
   letter-spacing: 0.01em;
   box-shadow: 3px 3px 0 var(--ink);
-  transition: transform 0.14s var(--ease), box-shadow 0.14s var(--ease), background 0.14s;
+  transition:
+    transform var(--duration-sm) var(--ease-out-strong),
+    box-shadow var(--duration-sm) var(--ease-out-strong),
+    background-color var(--duration-sm) var(--ease-out),
+    color var(--duration-sm) var(--ease-out);
   white-space: nowrap;
-}
-
-.btn:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--ink);
 }
 
 .btn:active {
@@ -161,17 +170,9 @@ button {
   color: #fff;
 }
 
-.btn--primary:hover {
-  background: var(--violet-deep);
-}
-
 .btn--ghost {
   background: var(--paper-2);
   color: var(--ink);
-}
-
-.btn--ghost:hover {
-  background: #fff;
 }
 
 .btn--text {
@@ -181,13 +182,6 @@ button {
   background: transparent;
   color: var(--violet-deep);
   box-shadow: none;
-}
-
-.btn--text:hover {
-  transform: none;
-  box-shadow: none;
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 
 .btn--danger {
@@ -202,12 +196,35 @@ button {
   box-shadow: 2px 2px 0 var(--ink);
 }
 
-.btn--sm:hover {
-  box-shadow: 3px 3px 0 var(--ink);
-}
-
 .btn--block {
   width: 100%;
+}
+
+/* 悬停只对有指针的设备生效，避免触屏点按后残留悬停态 */
+@media (hover: hover) {
+  .btn:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--ink);
+  }
+
+  .btn--primary:hover {
+    background: var(--violet-deep);
+  }
+
+  .btn--ghost:hover {
+    background: #fff;
+  }
+
+  .btn--text:hover {
+    transform: none;
+    box-shadow: none;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .btn--sm:hover {
+    box-shadow: 3px 3px 0 var(--ink);
+  }
 }
 
 /* ---------- 表单 ---------- */
@@ -235,7 +252,7 @@ button {
   background: var(--surface);
   color: var(--ink);
   font-size: 14px;
-  transition: box-shadow 0.14s, background 0.14s;
+  transition: box-shadow var(--duration-sm) var(--ease-out), background-color var(--duration-sm) var(--ease-out);
 }
 
 .textarea {
@@ -349,12 +366,14 @@ button {
   font-size: 12.5px;
   font-weight: 800;
   color: var(--ink);
-  transition: color 0.16s, border-color 0.16s;
+  transition: color var(--duration-sm) var(--ease-out), border-color var(--duration-sm) var(--ease-out);
 }
 
-.section-link:hover {
-  color: var(--violet-deep);
-  border-color: var(--violet-deep);
+@media (hover: hover) {
+  .section-link:hover {
+    color: var(--violet-deep);
+    border-color: var(--violet-deep);
+  }
 }
 
 /* ---------- 页面状态 ---------- */
@@ -411,7 +430,7 @@ button {
   inset: 0;
   transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-  animation: shimmer 1.4s infinite;
+  animation: shimmer 1.2s linear infinite;
 }
 
 @keyframes shimmer {
@@ -513,7 +532,8 @@ button {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 150ms !important;
+    transition-property: opacity, background-color, border-color, color, box-shadow !important;
   }
 
   .list-land-item {

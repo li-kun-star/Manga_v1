@@ -250,11 +250,16 @@ async function togglePreviewLike() {
   }
   likeBusy.value = true
   likeError.value = ''
+  const previous = { liked: item.liked, likeCount: item.likeCount || 0 }
+  item.liked = !item.liked
+  item.likeCount = Math.max(0, previous.likeCount + (item.liked ? 1 : -1))
   try {
     const data = await toggleLike(preview.type, item.id)
     item.liked = data.liked
     item.likeCount = data.likeCount
   } catch (err) {
+    item.liked = previous.liked
+    item.likeCount = previous.likeCount
     likeError.value = err.message
   } finally {
     likeBusy.value = false
@@ -284,7 +289,7 @@ onBeforeUnmount(() => {
     <div class="container">
       <ActivityBanner class="home-activity" />
 
-      <section class="section">
+      <section class="section" :aria-busy="loading">
         <div class="section-head">
           <h2 class="section-title">书架</h2>
           <RouterLink to="/comics" class="section-link">全部漫画 →</RouterLink>
@@ -293,7 +298,8 @@ onBeforeUnmount(() => {
         <div v-if="loading" class="shelf">
           <div v-for="n in 4" :key="n" class="shelf__skeleton">
             <div class="skeleton" style="aspect-ratio: 3/4"></div>
-            <div class="skeleton" style="height: 12px; width: 70%; margin-top: 8px"></div>
+            <div class="shelf__skeleton-title skeleton"></div>
+            <div class="shelf__skeleton-meta skeleton"></div>
           </div>
         </div>
 
@@ -321,7 +327,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <section v-for="type in MEDIA_TYPES" :key="type" class="section">
+      <section v-for="type in MEDIA_TYPES" :key="type" class="section" :aria-busy="media[type].loading">
         <div class="section-head">
           <h2 class="section-title">{{ MEDIA_CONFIG[type].title }}</h2>
           <RouterLink :to="MEDIA_CONFIG[type].to" class="section-link">全部{{ MEDIA_CONFIG[type].noun }} →</RouterLink>
@@ -447,6 +453,18 @@ onBeforeUnmount(() => {
 .shelf__skeleton {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.shelf__skeleton-title {
+  height: 41px;
+  width: 82%;
+}
+
+.shelf__skeleton-meta {
+  height: 19px;
+  width: 44%;
+  margin-top: -5px;
 }
 
 .media-stream {
@@ -532,6 +550,10 @@ onBeforeUnmount(() => {
   gap: 10px;
 }
 
+.preview__like strong {
+  font-variant-numeric: tabular-nums;
+}
+
 .uploader {
   display: flex;
   align-items: center;
@@ -573,7 +595,9 @@ onBeforeUnmount(() => {
 .like-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: 96px;
   min-height: 38px;
   padding: 6px 14px;
   border: 2px solid var(--ink);
@@ -583,12 +607,18 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 800;
   box-shadow: 3px 3px 0 var(--ink);
-  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease);
+  transition:
+    transform var(--duration-fast) var(--ease-out-strong),
+    box-shadow var(--duration-fast) var(--ease-out-strong),
+    background-color var(--duration-sm) var(--ease-out),
+    color var(--duration-sm) var(--ease-out);
 }
 
-.like-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--ink);
+@media (hover: hover) {
+  .like-btn:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--ink);
+  }
 }
 
 .like-btn:disabled {

@@ -469,11 +469,16 @@ async function toggleDetailLike() {
   }
   likeBusy.value = true
   likeError.value = ''
+  const previous = { liked: item.liked, likeCount: item.likeCount || 0 }
+  item.liked = !item.liked
+  item.likeCount = Math.max(0, previous.likeCount + (item.liked ? 1 : -1))
   try {
     const data = await toggleLike(props.type, item.id)
     item.liked = data.liked
     item.likeCount = data.likeCount
   } catch (err) {
+    item.liked = previous.liked
+    item.likeCount = previous.likeCount
     likeError.value = err.message
   } finally {
     likeBusy.value = false
@@ -585,7 +590,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="media-page container">
-    <div ref="pageContent" class="media-content">
+    <div ref="pageContent" class="media-content" :aria-busy="loading">
     <header class="media-head">
       <div>
         <h1>{{ config.title }}</h1>
@@ -875,9 +880,11 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.category-tab:hover {
-  border-color: var(--ink);
-  background: var(--surface);
+@media (hover: hover) {
+  .category-tab:hover {
+    border-color: var(--ink);
+    background: var(--surface);
+  }
 }
 
 .category-tab.is-active {
@@ -932,7 +939,7 @@ onBeforeUnmount(() => {
 }
 
 .sort-btn__caret {
-  transition: transform 0.12s var(--ease);
+  transition: transform var(--duration-fast) var(--ease-out-strong);
 }
 
 .sort-btn__caret.is-open {
@@ -954,11 +961,11 @@ onBeforeUnmount(() => {
 }
 
 .sort-menu-enter-active {
-  transition: opacity 380ms var(--ease), transform 380ms var(--ease);
+  transition: opacity 170ms var(--ease-out), transform 260ms var(--ease-out-strong);
 }
 
 .sort-menu-leave-active {
-  transition: opacity 160ms ease, transform 160ms ease;
+  transition: opacity 120ms var(--ease-in), transform 140ms var(--ease-in);
 }
 
 .sort-menu-enter-from,
@@ -969,7 +976,11 @@ onBeforeUnmount(() => {
 
 @media (min-width: 761px) {
   .sort-menu-enter-active {
-    transition-duration: 260ms;
+    transition: opacity 140ms var(--ease-out), transform 200ms var(--ease-out-strong);
+  }
+
+  .sort-menu-leave-active {
+    transition: opacity 100ms var(--ease-in), transform 120ms var(--ease-in);
   }
 }
 
@@ -999,8 +1010,10 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 
-.sort-menu__item:hover {
-  background: var(--paper-2);
+@media (hover: hover) {
+  .sort-menu__item:hover {
+    background: var(--paper-2);
+  }
 }
 
 .sort-menu__item.is-active {
@@ -1030,13 +1043,23 @@ onBeforeUnmount(() => {
   background: var(--paper-2);
   box-shadow: 4px 4px 0 var(--ink);
   line-height: 0;
-  transition: transform 0.14s var(--ease), box-shadow 0.14s var(--ease);
+  transition: transform var(--duration-sm) var(--ease-out-strong), box-shadow var(--duration-sm) var(--ease-out-strong);
 }
 
-.media-card:hover,
 .media-card:focus-visible {
   transform: translate(-2px, -2px);
   box-shadow: 6px 6px 0 var(--ink);
+}
+
+@media (hover: hover) {
+  .media-card:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 var(--ink);
+  }
+
+  .media-card:hover .media-card__thumb img {
+    transform: scale(1.025);
+  }
 }
 
 .media-card__thumb {
@@ -1048,11 +1071,7 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   height: auto;
-  transition: transform 0.24s var(--ease);
-}
-
-.media-card:hover .media-card__thumb img {
-  transform: scale(1.025);
+  transition: transform 240ms var(--ease-out-strong);
 }
 
 .media-card__fallback {
@@ -1151,8 +1170,10 @@ onBeforeUnmount(() => {
   transition: min-height 320ms var(--ease), background-color 0.14s;
 }
 
-.upload-picker:hover {
-  background-color: #fff;
+@media (hover: hover) {
+  .upload-picker:hover {
+    background-color: #fff;
+  }
 }
 
 .upload-picker.is-compact {
@@ -1171,7 +1192,7 @@ onBeforeUnmount(() => {
 }
 
 .upload-item-enter-active {
-  transition: opacity 300ms var(--ease), transform 300ms var(--ease);
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out-strong);
   transition-delay: var(--upload-delay, 0ms);
 }
 
@@ -1179,7 +1200,7 @@ onBeforeUnmount(() => {
   position: absolute;
   z-index: 1;
   pointer-events: none;
-  transition: opacity 180ms ease, transform 180ms ease;
+  transition: opacity 140ms var(--ease-in), transform 140ms var(--ease-in);
 }
 
 .upload-item-enter-from {
@@ -1193,7 +1214,7 @@ onBeforeUnmount(() => {
 }
 
 .upload-item-move {
-  transition: transform 320ms var(--ease);
+  transition: transform 280ms var(--ease-in-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1305,7 +1326,14 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.category-suggest__item:hover,
+@media (hover: hover) {
+  .category-suggest__item:hover {
+    border-color: var(--ink);
+    background: var(--violet);
+    color: #fff;
+  }
+}
+
 .category-suggest__item.is-active {
   border-color: var(--ink);
   background: var(--violet);
@@ -1396,7 +1424,9 @@ onBeforeUnmount(() => {
 .like-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: 96px;
   min-height: 38px;
   padding: 6px 14px;
   border: 2px solid var(--ink);
@@ -1406,12 +1436,18 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 800;
   box-shadow: 3px 3px 0 var(--ink);
-  transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease);
+  transition:
+    transform var(--duration-fast) var(--ease-out-strong),
+    box-shadow var(--duration-fast) var(--ease-out-strong),
+    background-color var(--duration-sm) var(--ease-out),
+    color var(--duration-sm) var(--ease-out);
 }
 
-.like-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--ink);
+@media (hover: hover) {
+  .like-btn:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--ink);
+  }
 }
 
 .like-btn:disabled {
@@ -1431,6 +1467,7 @@ onBeforeUnmount(() => {
 
 .detail-like__count {
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .uploader {
@@ -1471,14 +1508,20 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
 }
 
-.media-modal-enter-active,
-.media-modal-leave-active {
-  transition: opacity 0.18s ease;
+.media-modal-enter-active {
+  transition: opacity 180ms var(--ease-out);
 }
 
-.media-modal-enter-active .media-modal__card,
+.media-modal-leave-active {
+  transition: opacity 140ms var(--ease-in);
+}
+
+.media-modal-enter-active .media-modal__card {
+  transition: transform 240ms var(--ease-out-strong);
+}
+
 .media-modal-leave-active .media-modal__card {
-  transition: transform 0.2s var(--ease);
+  transition: transform 140ms var(--ease-in);
 }
 
 .media-modal-enter-from,
@@ -1488,7 +1531,7 @@ onBeforeUnmount(() => {
 
 .media-modal-enter-from .media-modal__card,
 .media-modal-leave-to .media-modal__card {
-  transform: translateY(10px);
+  transform: translateY(10px) scale(0.98);
 }
 
 @media (max-width: 1100px) {

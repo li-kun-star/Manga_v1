@@ -28,7 +28,21 @@
   --shadow-inset: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
 
   --header-h: 64px;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 动效曲线：进入 / 落位 / 离开 / 同屏位移 / 小幅过冲 */
+  --ease-out: cubic-bezier(0, 0, 0.58, 1);
+  --ease-out-strong: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.42, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease: var(--ease-out-strong);
+
+  /* 动效时长：控件反馈 / 小浮层 / 大浮层 */
+  --duration-fast: 120ms;
+  --duration-sm: 160ms;
+  --duration-md: 240ms;
+  --duration-lg: 360ms;
+
   --motion-ease-morph: cubic-bezier(0.32, 0.72, 0, 1);
   --motion-media-open: 520ms;
   --motion-media-close: 460ms;

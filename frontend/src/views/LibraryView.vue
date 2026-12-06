@@ -89,7 +89,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="library container">
+  <div class="library container" :aria-busy="loading">
     <header class="library__head">
       <div class="library__title-wrap">
         <h1>漫画库</h1>
@@ -122,7 +122,8 @@ onMounted(load)
     <div v-if="loading" class="grid">
       <div v-for="n in 10" :key="n" class="grid__skeleton">
         <div class="skeleton" style="aspect-ratio: 3/4"></div>
-        <div class="skeleton" style="height: 12px; width: 70%; margin-top: 8px"></div>
+        <div class="grid__skeleton-title skeleton"></div>
+        <div class="grid__skeleton-meta skeleton"></div>
       </div>
     </div>
 
@@ -195,6 +196,7 @@ onMounted(load)
   color: #fff;
   font-size: 11px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .library__sub {
@@ -271,7 +273,21 @@ onMounted(load)
 }
 
 .grid__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
+}
+
+.grid__skeleton-title {
+  height: 41px;
+  width: 82%;
+}
+
+.grid__skeleton-meta {
+  height: 19px;
+  width: 44%;
+  margin-top: -5px;
 }
 
 .pager {
@@ -282,6 +298,7 @@ onMounted(load)
   margin-top: 26px;
   font-size: 12px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 640px) {

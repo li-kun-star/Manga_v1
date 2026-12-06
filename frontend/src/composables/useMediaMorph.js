@@ -285,7 +285,11 @@ function animateBackdrop(element, direction, duration, fromColor) {
   const end = direction === 'in' ? target : transparentColor(start)
   return element.animate(
     [{ backgroundColor: start }, { backgroundColor: end }],
-    { duration: direction === 'in' ? duration * 0.3 : duration, easing: 'ease-out', fill: 'forwards' }
+    {
+      duration: direction === 'in' ? duration * 0.3 : duration,
+      easing: direction === 'in' ? 'ease-out' : 'ease-in',
+      fill: 'forwards'
+    }
   )
 }
 
@@ -331,7 +335,7 @@ export function useMediaMorph() {
       animations.push(
         element.animate(
           [{ opacity: starts[index] }, { opacity: direction === 'in' ? 1 : 0 }],
-          { duration, easing: 'ease-out', fill: 'forwards' }
+          { duration, easing: direction === 'in' ? 'ease-out' : 'ease-in', fill: 'forwards' }
         )
       )
     })
@@ -573,7 +577,7 @@ export function useMediaMorph() {
       animations.push(
         element.animate(
           [{ opacity: starts[index] ?? 1 }, { opacity: 0 }],
-          { duration: duration * 0.3, easing: 'ease-out', fill: 'forwards' }
+          { duration: duration * 0.3, easing: 'ease-in', fill: 'forwards' }
         )
       )
     })

@@ -12,6 +12,7 @@ const keyword = ref('')
 const menuOpen = ref(false)
 const mobileOpen = ref(false)
 const menuRef = ref(null)
+const accountTrigger = ref(null)
 const mobileNavRef = ref(null)
 const mobileToggle = ref(null)
 
@@ -43,6 +44,19 @@ function handleOutside(event) {
   }
 }
 
+function handleKeydown(event) {
+  if (event.key !== 'Escape') return
+  if (menuOpen.value) {
+    menuOpen.value = false
+    accountTrigger.value?.focus()
+    return
+  }
+  if (mobileOpen.value) {
+    mobileOpen.value = false
+    mobileToggle.value?.focus()
+  }
+}
+
 watch(
   () => route.fullPath,
   () => {
@@ -51,8 +65,14 @@ watch(
   }
 )
 
-onMounted(() => document.addEventListener('click', handleOutside))
-onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
+onMounted(() => {
+  document.addEventListener('click', handleOutside)
+  document.addEventListener('keydown', handleKeydown)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleOutside)
+  document.removeEventListener('keydown', handleKeydown)
+})
 </script>
 
 <template>
@@ -88,7 +108,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
         </form>
 
         <div v-if="auth.isLoggedIn" ref="menuRef" class="account">
-          <button class="account__trigger" type="button" :aria-expanded="menuOpen" @click.stop="menuOpen = !menuOpen">
+          <button ref="accountTrigger" class="account__trigger" type="button" :aria-expanded="menuOpen" @click.stop="menuOpen = !menuOpen">
             <img v-if="auth.user.avatar" :src="auth.user.avatar" alt="" class="account__avatar" />
             <span v-else class="account__avatar account__avatar--text">{{ (auth.user.nickname || auth.user.username).slice(0, 1) }}</span>
             <span class="account__name">{{ auth.user.nickname || auth.user.username }}</span>
@@ -200,12 +220,14 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   color: var(--ink-2);
   font-size: 13px;
   font-weight: 800;
-  transition: background 0.14s, color 0.14s, border-color 0.14s;
+  transition: background-color var(--duration-sm) var(--ease-out), color var(--duration-sm) var(--ease-out), border-color var(--duration-sm) var(--ease-out);
 }
 
-.nav-link:hover {
-  border-color: var(--ink);
-  color: var(--ink);
+@media (hover: hover) {
+  .nav-link:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
 }
 
 .nav-link.router-link-exact-active {
@@ -236,11 +258,10 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   border-radius: 4px;
   background: var(--surface);
   font-size: 12.5px;
-  transition: width 0.22s var(--ease), box-shadow 0.14s;
+  transition: box-shadow var(--duration-sm) var(--ease-out);
 }
 
 .search__input:focus {
-  width: 236px;
   outline: none;
   box-shadow: 3px 3px 0 var(--violet);
 }
@@ -258,9 +279,11 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   color: var(--ink);
 }
 
-.search__btn:hover {
-  background: var(--violet);
-  color: #fff;
+@media (hover: hover) {
+  .search__btn:hover {
+    background: var(--violet);
+    color: #fff;
+  }
 }
 
 .auth-actions {
@@ -354,39 +377,43 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
   color: var(--ink-2);
 }
 
-.account__item:hover {
-  background: rgba(106, 75, 255, 0.12);
-  color: var(--violet-deep);
+@media (hover: hover) {
+  .account__item:hover {
+    background: rgba(106, 75, 255, 0.12);
+    color: var(--violet-deep);
+  }
 }
 
 .account__item.is-danger {
   color: #c02b30;
 }
 
-.account__item.is-danger:hover {
-  background: rgba(229, 72, 77, 0.1);
+@media (hover: hover) {
+  .account__item.is-danger:hover {
+    background: rgba(229, 72, 77, 0.1);
+  }
 }
 
 .menu-enter-active {
-  transition: opacity 380ms var(--ease), transform 380ms var(--ease);
+  transition: opacity 170ms var(--ease-out), transform 260ms var(--ease-out-strong);
 }
 
 .menu-leave-active {
-  transition: opacity 220ms ease, transform 220ms ease;
+  transition: opacity 120ms var(--ease-in), transform 140ms var(--ease-in);
 }
 
 .menu-enter-from,
 .menu-leave-to {
   opacity: 0;
-  transform: translateY(-6px) scale(0.94);
+  transform: translateY(-6px) scale(0.96);
 }
 
 .mobile-nav-enter-active {
-  transition: opacity 380ms var(--ease), transform 380ms var(--ease);
+  transition: opacity 170ms var(--ease-out), transform 280ms var(--ease-out-strong);
 }
 
 .mobile-nav-leave-active {
-  transition: opacity 220ms ease, transform 220ms ease;
+  transition: opacity 120ms var(--ease-in), transform 150ms var(--ease-in);
 }
 
 .mobile-nav-enter-from,
@@ -402,11 +429,11 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
 
 @media (min-width: 761px) {
   .menu-enter-active {
-    transition-duration: 260ms;
+    transition: opacity 140ms var(--ease-out), transform 200ms var(--ease-out-strong);
   }
 
   .menu-leave-active {
-    transition-duration: 160ms;
+    transition: opacity 100ms var(--ease-in), transform 120ms var(--ease-in);
   }
 }
 
@@ -453,10 +480,6 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutside))
 @media (max-width: 1080px) {
   .search__input {
     width: 150px;
-  }
-
-  .search__input:focus {
-    width: 180px;
   }
 
   .account__name {

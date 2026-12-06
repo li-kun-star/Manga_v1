@@ -1,10 +1,10 @@
 const STAGGER_MS = 28
-const STAGGER_CAP_MS = 252
+const STAGGER_LIMIT = 7
 const HEADER_OFFSET = 84
 
 export function landStyle(index) {
-  const delay = Math.min(Math.max(Number(index) || 0, 0) * STAGGER_MS, STAGGER_CAP_MS)
-  return { '--land-delay': `${delay}ms` }
+  const step = Math.min(Math.max(Number(index) || 0, 0), STAGGER_LIMIT)
+  return { '--land-delay': `${step * STAGGER_MS}ms` }
 }
 
 export function scrollListTo(element, offset = HEADER_OFFSET) {

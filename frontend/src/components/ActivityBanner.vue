@@ -83,12 +83,14 @@ onMounted(async () => {
   border-radius: 6px;
   background: var(--paper-2);
   box-shadow: 4px 4px 0 var(--ink);
-  transition: transform 0.16s var(--ease), box-shadow 0.16s var(--ease);
+  transition: transform var(--duration-sm) var(--ease-out-strong), box-shadow var(--duration-sm) var(--ease-out-strong);
 }
 
-.activity-banner:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 var(--violet);
+@media (hover: hover) {
+  .activity-banner:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 var(--violet);
+  }
 }
 
 .activity-banner__cover {

@@ -61,10 +61,12 @@ const year = new Date().getFullYear()
   font-weight: 700;
 }
 
-.footer-links a:hover {
-  color: var(--violet-deep);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) {
+  .footer-links a:hover {
+    color: var(--violet-deep);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 
 .footer-copy {
