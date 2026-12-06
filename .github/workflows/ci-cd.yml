@@ -15,6 +15,9 @@ concurrency:
 env:
   JAVA_VERSION: "21"
   NODE_VERSION: "20"
+  APP_DIR: /www/wwwroot/manga
+  SERVICE_NAME: manga
+  APP_PORT: "8082"
 
 jobs:
   backend:
@@ -111,6 +114,7 @@ jobs:
           SERVER_IP: ${{ secrets.SERVER_IP }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
+          set -euo pipefail
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
@@ -122,191 +126,73 @@ jobs:
             IdentityFile ~/.ssh/deploy_key
             IdentitiesOnly yes
             BatchMode yes
-            ConnectTimeout 10
+            ConnectTimeout 15
             ServerAliveInterval 30
             StrictHostKeyChecking accept-new
           EOF
           chmod 600 ~/.ssh/config
-          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server 'echo "SSH 连接成功"'
+          ssh manga-server 'echo "SSH 连接成功"'
 
       - name: 上传产物
         env:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          echo "=== 1. 远端目录创建 ==="
-          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server 'mkdir -p /var/www/manga/releases && echo "目录已就绪"'
-          
-          echo "=== 2. 上传后端 jar (后台管道传输) ==="
-          # -f 参数让 ssh 进入后台，传完后不会卡在等待服务器响应
-          ssh -f -o BatchMode=yes -o ConnectTimeout=10 manga-server "cat > /var/www/manga/releases/app-$SHA.jar" < artifacts/backend/*.jar
-          
-          echo "=== 3. 上传前端 tar 包 (后台管道传输) ==="
-          ssh -f -o BatchMode=yes -o ConnectTimeout=10 manga-server "cat > /tmp/manga-dist-$SHA.tar.gz" < artifacts/frontend/frontend-dist.tar.gz
-          
-          echo "=== 上传完成 ==="
-          
-      - name: 等待文件落盘
-        env:
-          SHA: ${{ github.sha }}
-        run: |
-          echo "等待服务器接收文件..."
-          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server "
-            for i in \$(seq 1 10); do
-              if [ -f /var/www/manga/releases/app-$SHA.jar ] && [ \$(stat -c%s /var/www/manga/releases/app-$SHA.jar) -gt 0 ]; then
-                echo '后端文件已完整落盘'
-                break
-              fi
-              sleep 2
-            done
-          "
-          
+          ssh manga-server "mkdir -p $APP_DIR/releases"
+          scp artifacts/backend/*.jar manga-server:"$APP_DIR/releases/app-$SHA.jar"
+          scp artifacts/frontend/frontend-dist.tar.gz manga-server:"/tmp/manga-dist-$SHA.tar.gz"
+          echo "产物上传完成：app-$SHA.jar"
+
       - name: 发布并健康检查
         env:
           SHA: ${{ github.sha }}
         run: |
-          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server "bash -s -- '$SHA'" <<'REMOTE'
+          ssh manga-server "bash -s -- '$SHA'" <<'REMOTE'
           set -euo pipefail
 
           SHA="$1"
-          APP_DIR=/var/www/manga
+          APP_DIR=/www/wwwroot/manga
           RELEASE_DIR="$APP_DIR/releases"
           SERVICE_NAME=manga
+          APP_PORT=8082
+          JAVA_BIN=/www/server/java/jdk-21.0.2/bin/java
           NEW_JAR="$RELEASE_DIR/app-$SHA.jar"
           DIST_TAR="/tmp/manga-dist-$SHA.tar.gz"
+          HEALTH_URL="http://127.0.0.1:${APP_PORT}/v3/api-docs"
 
-          echo "==> 检查运行环境"
-          command -v java >/dev/null 2>&1 || { echo "错误：服务器未安装 java"; exit 1; }
-          JAVA_VERSION_LINE="$(java -version 2>&1 | head -n 1 || true)"
-          JAVA_MAJOR="${JAVA_VERSION_LINE#*\"}"
-          JAVA_MAJOR="${JAVA_MAJOR%%\"*}"
-          JAVA_MAJOR="${JAVA_MAJOR%%.*}"
-          case "$JAVA_MAJOR" in
-            ''|*[!0-9]*) echo "错误：无法识别 Java 版本：$JAVA_VERSION_LINE"; exit 1 ;;
+          fail() { echo "错误：$*" >&2; exit 1; }
+
+          echo "==> 预检"
+          [ -s "$NEW_JAR" ] || fail "后端包不存在或为空：$NEW_JAR"
+          [ -s "$DIST_TAR" ] || fail "前端包不存在或为空：$DIST_TAR"
+          [ -f "$APP_DIR/application-prod.yaml" ] || fail "缺少生产配置 $APP_DIR/application-prod.yaml"
+          [ -x "$JAVA_BIN" ] || fail "缺少 Java 21：$JAVA_BIN"
+          systemctl cat "$SERVICE_NAME" >/dev/null 2>&1 || fail "未找到 systemd 服务 $SERVICE_NAME"
+
+          EXEC_START="$(systemctl show -p ExecStart --value "$SERVICE_NAME" 2>/dev/null || true)"
+          case "$EXEC_START" in
+            *"$APP_DIR/app.jar"*) ;;
+            *) fail "$SERVICE_NAME.service 的 ExecStart 未指向 $APP_DIR/app.jar" ;;
           esac
-          if [ "$JAVA_MAJOR" -lt 21 ]; then
-            echo "错误：需要 Java 21+，当前为 $JAVA_VERSION_LINE"
-            exit 1
-          fi
-          [ -f "$NEW_JAR" ] || { echo "错误：未找到 $NEW_JAR"; exit 1; }
-          [ -f "$DIST_TAR" ] || { echo "错误：未找到 $DIST_TAR"; exit 1; }
 
-          # 生产配置不入库，首次部署前需手动放到服务器。
-          if [ ! -f "$APP_DIR/application-local.yaml" ]; then
-            echo "错误：缺少生产配置 $APP_DIR/application-local.yaml"
-            echo "请先执行：scp src/main/resources/application-local.yaml <用户>@<服务器IP>:$APP_DIR/"
-            exit 1
-          fi
+          WORK_DIR="$(systemctl show -p WorkingDirectory --value "$SERVICE_NAME" 2>/dev/null || true)"
+          [ "$WORK_DIR" = "$APP_DIR" ] || fail "$SERVICE_NAME.service 的 WorkingDirectory 不是 $APP_DIR（实际：$WORK_DIR）"
 
-          NGINX_CONF="$(nginx -T 2>/dev/null || true)"
-          if command -v nginx >/dev/null 2>&1; then
-            case "$NGINX_CONF" in
-              *"$APP_DIR/dist"*) ;;
-              "") ;;
-              *) echo "警告：Nginx 配置未引用 $APP_DIR/dist，前端更新可能不会生效" ;;
-            esac
-          fi
+          tar -tzf "$DIST_TAR" >/dev/null 2>&1 || fail "前端包损坏：$DIST_TAR"
 
-          # 若 8080 已被别的 systemd 服务接管，先停下人工迁移，避免端口抢占。
-          check_port_owner() {
-            command -v ss >/dev/null 2>&1 || return 0
-            local pids pid unit
-            pids="$(ss -lntp 2>/dev/null | awk '$4 ~ /:8080$/ {print $NF}' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u || true)"
-            for pid in $pids; do
-              unit="$(tr ':' '\n' < "/proc/$pid/cgroup" 2>/dev/null | grep -o '[^/]*\.service' | head -n 1 || true)"
-              if [ -n "$unit" ] && [ "$unit" != "$SERVICE_NAME.service" ]; then
-                echo "错误：8080 由已有 systemd 服务 $unit 占用"
-                echo "请先执行 systemctl disable --now $unit，再重新运行部署"
-                exit 1
-              fi
-            done
-          }
-          check_port_owner
-
-          PREV_JAR=""
-          if [ -e "$APP_DIR/app.jar" ]; then
-            PREV_JAR="$(readlink -f "$APP_DIR/app.jar")"
-          fi
-
-          health_check() {
-            if command -v curl >/dev/null 2>&1; then
-              curl -fsS -o /dev/null http://127.0.0.1:8080/v3/api-docs
-            else
-              wget -q -O /dev/null http://127.0.0.1:8080/v3/api-docs
-            fi
-          }
-
-          wait_port_free() {
-            command -v ss >/dev/null 2>&1 || { sleep 1; return 0; }
-            for _ in $(seq 1 15); do
-              ss -lnt 2>/dev/null | grep ':8080 ' >/dev/null || return 0
-              sleep 1
-            done
-            return 1
-          }
-
-          # 首次接管时，手动 nohup 启动的旧进程可能仍占着 8080。
-          stop_stale_8080() {
-            command -v ss >/dev/null 2>&1 || return 0
-            local pids pid cmdline
-            pids="$(ss -lntp 2>/dev/null | awk '$4 ~ /:8080$/ {print $NF}' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u || true)"
-            for pid in $pids; do
-              cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
-              case "$cmdline" in
-                *java*Manga*|*java*manga*|*java*app.jar*)
-                  echo "==> 结束占用 8080 的旧进程 $pid"
-                  kill "$pid" 2>/dev/null || true
-                  for _ in $(seq 1 10); do
-                    kill -0 "$pid" 2>/dev/null || break
-                    sleep 1
-                  done
-                  kill -9 "$pid" 2>/dev/null || true
-                  ;;
-                "")
-                  ;;
-                *)
-                  echo "错误：8080 被非本项目进程占用：$pid $cmdline"
-                  exit 1
-                  ;;
-              esac
-            done
-          }
-
-          USE_SYSTEMD=0
-          if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
-            USE_SYSTEMD=1
-            UNIT_FILE="/etc/systemd/system/$SERVICE_NAME.service"
-            if [ ! -f "$UNIT_FILE" ]; then
-              echo "==> 创建 systemd 服务 $UNIT_FILE"
-              cat > "$UNIT_FILE" <<EOF
-          [Unit]
-          Description=Manga_v1 Spring Boot
-          After=network-online.target
-          Wants=network-online.target
-
-          [Service]
-          Type=simple
-          User=$(id -un)
-          WorkingDirectory=$APP_DIR
-          ExecStart=$(command -v java) -jar $APP_DIR/app.jar
-          SuccessExitStatus=143
-          Restart=always
-          RestartSec=5
-
-          [Install]
-          WantedBy=multi-user.target
-          EOF
-              systemctl daemon-reload
-              systemctl enable "$SERVICE_NAME" >/dev/null 2>&1 || true
-            fi
-          else
-            echo "==> 未检测到 systemd，将使用 nohup 启动"
-          fi
+          # 8082 必须由 manga.service 持有；8080 属于博客，不做任何检查。
+          MAIN_PID="$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null || echo 0)"
+          PORT_PIDS="$(ss -lntp 2>/dev/null | awk '$4 ~ /:8082$/ {print $NF}' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | tr '\n' ' ' || true)"
+          for pid in $PORT_PIDS; do
+            [ "$pid" = "$MAIN_PID" ] || fail "端口 8082 被非 $SERVICE_NAME 进程占用（pid=$pid）"
+          done
 
           echo "==> 更新前端静态资源"
-          rm -rf "$APP_DIR/dist.next" "$APP_DIR/dist.bad"
+          rm -rf "$APP_DIR/dist.next"
           mkdir -p "$APP_DIR/dist.next"
           tar -xzf "$DIST_TAR" -C "$APP_DIR/dist.next"
+          [ -f "$APP_DIR/dist.next/index.html" ] || fail "前端包缺少 index.html"
+          chown -R www:www "$APP_DIR/dist.next" 2>/dev/null || true
           chmod -R a+rX "$APP_DIR/dist.next"
           rm -rf "$APP_DIR/dist.prev"
           if [ -d "$APP_DIR/dist" ]; then
@@ -314,27 +200,25 @@ jobs:
           fi
           mv "$APP_DIR/dist.next" "$APP_DIR/dist"
 
-          echo "==> 切换后端版本"
+          echo "==> 备份并切换后端"
+          PREV_JAR=""
+          if [ -L "$APP_DIR/app.jar" ]; then
+            PREV_JAR="$(readlink -f "$APP_DIR/app.jar")"
+          elif [ -f "$APP_DIR/app.jar" ]; then
+            # 首次接管时 app.jar 是普通文件，先复制一份到 releases，避免回滚成自引用软链。
+            PREV_JAR="$RELEASE_DIR/app-prev-$(date +%Y%m%d%H%M%S).jar"
+            cp -p "$APP_DIR/app.jar" "$PREV_JAR"
+          fi
+          chmod 644 "$NEW_JAR"
           ln -sfn "$NEW_JAR" "$APP_DIR/app.jar"
 
-          echo "==> 重启后端服务"
-          if [ "$USE_SYSTEMD" = 1 ]; then
-            if systemctl is-active --quiet "$SERVICE_NAME"; then
-              systemctl restart "$SERVICE_NAME" || echo "警告：服务重启返回非零，继续等待健康检查"
-            else
-              stop_stale_8080
-              systemctl start "$SERVICE_NAME" || echo "警告：服务启动返回非零，继续等待健康检查"
-            fi
-          else
-            stop_stale_8080
-            wait_port_free || true
-            ( cd "$APP_DIR" && nohup java -jar "$APP_DIR/app.jar" >> "$APP_DIR/app.log" 2>&1 & )
-          fi
+          echo "==> 重启 $SERVICE_NAME"
+          systemctl restart "$SERVICE_NAME"
 
           echo "==> 等待后端就绪"
           READY=0
-          for _ in $(seq 1 45); do
-            if health_check 2>/dev/null; then
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null "$HEALTH_URL" 2>/dev/null; then
               READY=1
               break
             fi
@@ -342,38 +226,29 @@ jobs:
           done
 
           if [ "$READY" -ne 1 ]; then
-            echo "错误：后端健康检查失败，开始回滚"
-            if [ "$USE_SYSTEMD" = 1 ]; then
-              journalctl -u "$SERVICE_NAME" -n 80 --no-pager 2>/dev/null || true
-            else
-              tail -n 80 "$APP_DIR/app.log" 2>/dev/null || true
-            fi
+            echo "错误：后端健康检查失败，开始回滚" >&2
+            journalctl -u "$SERVICE_NAME" -n 80 --no-pager 2>/dev/null || true
 
             if [ -n "$PREV_JAR" ] && [ -f "$PREV_JAR" ]; then
               echo "==> 回滚后端到 $(basename "$PREV_JAR")"
               ln -sfn "$PREV_JAR" "$APP_DIR/app.jar"
-              if [ "$USE_SYSTEMD" = 1 ]; then
-                systemctl restart "$SERVICE_NAME" || true
-              else
-                stop_stale_8080
-                wait_port_free || true
-                ( cd "$APP_DIR" && nohup java -jar "$APP_DIR/app.jar" >> "$APP_DIR/app.log" 2>&1 & )
-              fi
             fi
-
             if [ -d "$APP_DIR/dist.prev" ]; then
-              rm -rf "$APP_DIR/dist.bad"
-              mv "$APP_DIR/dist" "$APP_DIR/dist.bad" 2>/dev/null || true
+              rm -rf "$APP_DIR/dist"
               mv "$APP_DIR/dist.prev" "$APP_DIR/dist"
             fi
-
+            systemctl restart "$SERVICE_NAME" || true
             exit 1
           fi
 
-          if ls "$RELEASE_DIR"/app-*.jar >/dev/null 2>&1; then
-            ls -1t "$RELEASE_DIR"/app-*.jar | tail -n +6 | xargs -r rm -f
+          echo "==> 校验线上入口"
+          if ! curl -fsS -o /dev/null --max-time 10 http://manga.lizigao.top/api/v3/api-docs; then
+            echo "警告：公网 /api 健康检查未通过，请检查 Nginx 配置" >&2
           fi
+
+          echo "==> 清理旧版本"
+          ls -1t "$RELEASE_DIR"/app-*.jar 2>/dev/null | tail -n +6 | xargs -r rm -f
           rm -f "$DIST_TAR"
 
-          echo "==> 部署成功：$NEW_JAR"
+          echo "==> 部署成功：$(basename "$NEW_JAR")"
           REMOTE
