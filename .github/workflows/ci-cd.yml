@@ -129,7 +129,7 @@ jobs:
           chmod 600 ~/.ssh/config
           ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server 'echo "SSH 连接成功"'
 
-            - name: 上传产物
+      - name: 上传产物
         env:
           SHA: ${{ github.sha }}
         run: |
