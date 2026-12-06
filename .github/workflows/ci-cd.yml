@@ -121,25 +121,29 @@ jobs:
             User $SERVER_USER
             IdentityFile ~/.ssh/deploy_key
             IdentitiesOnly yes
-            StrictHostKeyChecking accept-new
+            BatchMode yes
+            ConnectTimeout 10
             ServerAliveInterval 30
+            StrictHostKeyChecking accept-new
           EOF
           chmod 600 ~/.ssh/config
-          ssh -o BatchMode=yes manga-server 'echo "SSH 连接成功"'
+          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server 'echo "SSH 连接成功"'
 
       - name: 上传产物
         env:
           SHA: ${{ github.sha }}
         run: |
-          ssh -o BatchMode=yes manga-server "mkdir -p /var/www/manga/releases"
-          scp -q artifacts/backend/*.jar "manga-server:/var/www/manga/releases/app-$SHA.jar"
-          scp -q artifacts/frontend/frontend-dist.tar.gz "manga-server:/tmp/manga-dist-$SHA.tar.gz"
+          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server "mkdir -p /var/www/manga/releases"
+          scp -v -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 \
+            artifacts/backend/*.jar "manga-server:/var/www/manga/releases/app-$SHA.jar"
+          scp -v -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 \
+            artifacts/frontend/frontend-dist.tar.gz "manga-server:/tmp/manga-dist-$SHA.tar.gz"
 
       - name: 发布并健康检查
         env:
           SHA: ${{ github.sha }}
         run: |
-          ssh manga-server "bash -s -- '$SHA'" <<'REMOTE'
+          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server "bash -s -- '$SHA'" <<'REMOTE'
           set -euo pipefail
 
           SHA="$1"
