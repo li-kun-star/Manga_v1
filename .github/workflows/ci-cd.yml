@@ -129,16 +129,25 @@ jobs:
           chmod 600 ~/.ssh/config
           ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server 'echo "SSH 连接成功"'
 
-      - name: 上传产物
+            - name: 上传产物
         env:
           SHA: ${{ github.sha }}
         run: |
-          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server "mkdir -p /var/www/manga/releases"
-          scp -v -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 \
+          set -euo pipefail
+          echo "=== 1. 远端目录创建（root 身份） ==="
+          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server 'mkdir -p /var/www/manga/releases && echo "目录已就绪"'
+          
+          echo "=== 2. 上传后端 jar ==="
+          # 关键：添加 -O 参数，强制 scp 使用传统的 SCP 协议，不走 SFTP
+          scp -O -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 \
             artifacts/backend/*.jar "manga-server:/var/www/manga/releases/app-$SHA.jar"
-          scp -v -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 \
+            
+          echo "=== 3. 上传前端 tar 包 ==="
+          scp -O -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 \
             artifacts/frontend/frontend-dist.tar.gz "manga-server:/tmp/manga-dist-$SHA.tar.gz"
-
+            
+          echo "=== 上传完成 ==="
+          
       - name: 发布并健康检查
         env:
           SHA: ${{ github.sha }}
