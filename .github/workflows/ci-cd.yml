@@ -137,15 +137,29 @@ jobs:
           echo "=== 1. 远端目录创建 ==="
           ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server 'mkdir -p /var/www/manga/releases && echo "目录已就绪"'
           
-          echo "=== 2. 上传后端 jar (rsync) ==="
-          rsync -avz --timeout=60 -e "ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30" \
-            artifacts/backend/*.jar "manga-server:/var/www/manga/releases/app-$SHA.jar"
-            
-          echo "=== 3. 上传前端 tar 包 (rsync) ==="
-          rsync -avz --timeout=60 -e "ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30" \
-            artifacts/frontend/frontend-dist.tar.gz "manga-server:/tmp/manga-dist-$SHA.tar.gz"
-            
+          echo "=== 2. 上传后端 jar (后台管道传输) ==="
+          # -f 参数让 ssh 进入后台，传完后不会卡在等待服务器响应
+          ssh -f -o BatchMode=yes -o ConnectTimeout=10 manga-server "cat > /var/www/manga/releases/app-$SHA.jar" < artifacts/backend/*.jar
+          
+          echo "=== 3. 上传前端 tar 包 (后台管道传输) ==="
+          ssh -f -o BatchMode=yes -o ConnectTimeout=10 manga-server "cat > /tmp/manga-dist-$SHA.tar.gz" < artifacts/frontend/frontend-dist.tar.gz
+          
           echo "=== 上传完成 ==="
+          
+      - name: 等待文件落盘
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          echo "等待服务器接收文件..."
+          ssh -o BatchMode=yes -o ConnectTimeout=10 manga-server "
+            for i in \$(seq 1 10); do
+              if [ -f /var/www/manga/releases/app-$SHA.jar ] && [ \$(stat -c%s /var/www/manga/releases/app-$SHA.jar) -gt 0 ]; then
+                echo '后端文件已完整落盘'
+                break
+              fi
+              sleep 2
+            done
+          "
           
       - name: 发布并健康检查
         env:
