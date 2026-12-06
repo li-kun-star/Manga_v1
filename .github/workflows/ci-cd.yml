@@ -40,13 +40,35 @@ jobs:
       - name: Maven 打包
         run: ./mvnw -B -DskipTests clean package
 
-      - name: 上传 jar
+      # GitHub Runner 到服务器的国际带宽只有 13–25 KB/s，59MB 的 fat jar 无法在
+      # 任务超时内传完。因此部署只传瘦 jar（约 184KB）+ 依赖清单，依赖库常驻服务器。
+      - name: 准备瘦 jar 与依赖清单
+        run: |
+          set -euo pipefail
+          mkdir -p deploy
+          cp target/Manga_v1-*.jar.original deploy/app.jar
+          rm -rf /tmp/boot-lib && mkdir -p /tmp/boot-lib
+          unzip -q -j target/Manga_v1-*.jar 'BOOT-INF/lib/*' -d /tmp/boot-lib
+          (cd /tmp/boot-lib && sha256sum *.jar | LC_ALL=C sort -k2) > deploy/lib.sha256
+          ls -lh deploy
+
+      - name: 上传瘦 jar 产物
         uses: actions/upload-artifact@v4
         with:
-          name: backend-jar
-          path: target/*.jar
+          name: backend-thin
+          path: |
+            deploy/app.jar
+            deploy/lib.sha256
           if-no-files-found: error
           retention-days: 7
+
+      # 依赖发生变化时，可手动下载完整 jar 到服务器做一次依赖库同步。
+      - name: 上传完整 jar（备用）
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-fat
+          path: target/Manga_v1-*.jar
+          retention-days: 3
 
   frontend:
     name: 构建前端
@@ -99,7 +121,7 @@ jobs:
       - name: 下载后端产物
         uses: actions/download-artifact@v4
         with:
-          name: backend-jar
+          name: backend-thin
           path: artifacts/backend
 
       - name: 下载前端产物
@@ -139,9 +161,10 @@ jobs:
         run: |
           set -euo pipefail
           ssh manga-server "mkdir -p $APP_DIR/releases"
-          scp artifacts/backend/*.jar manga-server:"$APP_DIR/releases/app-$SHA.jar"
+          scp artifacts/backend/app.jar manga-server:"$APP_DIR/releases/app-$SHA.jar"
+          scp artifacts/backend/lib.sha256 manga-server:"/tmp/manga-lib-$SHA.sha256"
           scp artifacts/frontend/frontend-dist.tar.gz manga-server:"/tmp/manga-dist-$SHA.tar.gz"
-          echo "产物上传完成：app-$SHA.jar"
+          echo "产物上传完成：app-$SHA.jar（瘦 jar）"
 
       - name: 发布并健康检查
         env:
@@ -158,6 +181,7 @@ jobs:
           JAVA_BIN=/www/server/java/jdk-21.0.2/bin/java
           NEW_JAR="$RELEASE_DIR/app-$SHA.jar"
           DIST_TAR="/tmp/manga-dist-$SHA.tar.gz"
+          LIB_MANIFEST="/tmp/manga-lib-$SHA.sha256"
           HEALTH_URL="http://127.0.0.1:${APP_PORT}/v3/api-docs"
 
           fail() { echo "错误：$*" >&2; exit 1; }
@@ -171,13 +195,18 @@ jobs:
 
           EXEC_START="$(systemctl show -p ExecStart --value "$SERVICE_NAME" 2>/dev/null || true)"
           case "$EXEC_START" in
-            *"$APP_DIR/app.jar"*) ;;
-            *) fail "$SERVICE_NAME.service 的 ExecStart 未指向 $APP_DIR/app.jar" ;;
+            *"$APP_DIR/app.jar"*"$APP_DIR/lib/*"*"MangaV1Application"*) ;;
+            *) fail "$SERVICE_NAME.service 尚未切换为瘦 jar + 外部依赖启动方式" ;;
           esac
 
           WORK_DIR="$(systemctl show -p WorkingDirectory --value "$SERVICE_NAME" 2>/dev/null || true)"
           [ "$WORK_DIR" = "$APP_DIR" ] || fail "$SERVICE_NAME.service 的 WorkingDirectory 不是 $APP_DIR（实际：$WORK_DIR）"
 
+          [ -s "$LIB_MANIFEST" ] || fail "依赖清单不存在或为空：$LIB_MANIFEST"
+          [ -d "$APP_DIR/lib" ] || fail "缺少依赖库目录 $APP_DIR/lib"
+          [ -f "$APP_DIR/lib.sha256" ] || fail "缺少 $APP_DIR/lib.sha256"
+          cmp -s "$LIB_MANIFEST" "$APP_DIR/lib.sha256" || fail "依赖库发生变化，本次不切换；请先同步 $APP_DIR/lib 并更新 lib.sha256"
+          unzip -l "$NEW_JAR" | grep -F 'com/lizi/manga_v1/MangaV1Application.class' >/dev/null || fail "瘦 jar 中缺少主类"
           tar -tzf "$DIST_TAR" >/dev/null 2>&1 || fail "前端包损坏：$DIST_TAR"
 
           # 8082 必须由 manga.service 持有；8080 属于博客，不做任何检查。
@@ -201,14 +230,8 @@ jobs:
           mv "$APP_DIR/dist.next" "$APP_DIR/dist"
 
           echo "==> 备份并切换后端"
-          PREV_JAR=""
-          if [ -L "$APP_DIR/app.jar" ]; then
-            PREV_JAR="$(readlink -f "$APP_DIR/app.jar")"
-          elif [ -f "$APP_DIR/app.jar" ]; then
-            # 首次接管时 app.jar 是普通文件，先复制一份到 releases，避免回滚成自引用软链。
-            PREV_JAR="$RELEASE_DIR/app-prev-$(date +%Y%m%d%H%M%S).jar"
-            cp -p "$APP_DIR/app.jar" "$PREV_JAR"
-          fi
+          [ -L "$APP_DIR/app.jar" ] || fail "app.jar 不是软链，无法安全回滚；请先完成瘦 jar 初始化"
+          PREV_JAR="$(readlink -f "$APP_DIR/app.jar")"
           chmod 644 "$NEW_JAR"
           ln -sfn "$NEW_JAR" "$APP_DIR/app.jar"
 
@@ -248,7 +271,7 @@ jobs:
 
           echo "==> 清理旧版本"
           ls -1t "$RELEASE_DIR"/app-*.jar 2>/dev/null | tail -n +6 | xargs -r rm -f
-          rm -f "$DIST_TAR"
+          rm -f "$DIST_TAR" "$LIB_MANIFEST"
 
           echo "==> 部署成功：$(basename "$NEW_JAR")"
           REMOTE
