@@ -10,7 +10,7 @@ const year = new Date().getFullYear()
         <span>マンガ</span>
       </div>
       <nav class="footer-links">
-        <RouterLink to="/">首页</RouterLink>
+        <RouterLink to="/home">首页</RouterLink>
         <RouterLink to="/comics">漫画库</RouterLink>
         <RouterLink to="/me">个人中心</RouterLink>
       </nav>

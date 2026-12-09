@@ -9,7 +9,7 @@ defineProps({
 <template>
   <div class="auth container">
     <div class="auth__card">
-      <RouterLink to="/" class="auth__brand">
+      <RouterLink to="/home" class="auth__brand">
         <span class="auth__mark" aria-hidden="true">漫</span>
         <span>
           漫域

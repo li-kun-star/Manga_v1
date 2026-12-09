@@ -481,7 +481,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
           管理员账号的 role 为 2。
         </p>
         <div class="admin-gate__actions">
-          <RouterLink to="/" class="btn btn--ghost">返回首页</RouterLink>
+          <RouterLink to="/home" class="btn btn--ghost">返回首页</RouterLink>
           <RouterLink to="/me" class="btn btn--primary">查看我的账号</RouterLink>
         </div>
       </div>

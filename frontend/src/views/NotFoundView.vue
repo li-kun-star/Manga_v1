@@ -5,7 +5,7 @@
     <p>地址可能写错了，或者这部作品还没上架。回到漫画库，重新找一本。</p>
     <div class="notfound__actions">
       <RouterLink to="/comics" class="btn btn--primary">去漫画库</RouterLink>
-      <RouterLink to="/" class="btn btn--ghost">返回首页</RouterLink>
+      <RouterLink to="/home" class="btn btn--ghost">返回首页</RouterLink>
     </div>
   </div>
 </template>

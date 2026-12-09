@@ -78,7 +78,7 @@ onBeforeUnmount(() => {
 <template>
   <header class="site-header">
     <div class="container header-inner">
-      <RouterLink to="/" class="brand" aria-label="漫域首页">
+      <RouterLink to="/" class="brand" aria-label="漫域动效首页">
         <img class="brand__mark" src="/brand-mark.png" alt="" aria-hidden="true" />
         <span class="brand__text">
           <strong>漫域</strong>
@@ -87,7 +87,7 @@ onBeforeUnmount(() => {
       </RouterLink>
 
       <nav class="main-nav">
-        <RouterLink to="/" class="nav-link">首页</RouterLink>
+        <RouterLink to="/home" class="nav-link">首页</RouterLink>
         <RouterLink to="/comics" class="nav-link">漫画库</RouterLink>
         <RouterLink to="/images" class="nav-link">图片库</RouterLink>
         <RouterLink to="/freehand" class="nav-link">手绘图</RouterLink>
@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="header-tools">
-        <RouterLink to="/" class="mobile-home btn btn--ghost btn--sm">首页</RouterLink>
+        <RouterLink to="/home" class="mobile-home btn btn--ghost btn--sm">首页</RouterLink>
 
         <form class="search" role="search" @submit.prevent="submitSearch">
           <input v-model="keyword" class="search__input" type="search" placeholder="搜索漫画名…" aria-label="搜索漫画" />
@@ -139,7 +139,7 @@ onBeforeUnmount(() => {
 
     <Transition name="mobile-nav">
       <nav v-if="mobileOpen" ref="mobileNavRef" class="main-nav-mobile" aria-label="移动导航">
-        <RouterLink to="/" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 0, '--menu-delay': '180ms' }" @click="mobileOpen = false">首页</RouterLink>
+        <RouterLink to="/home" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 0, '--menu-delay': '180ms' }" @click="mobileOpen = false">首页</RouterLink>
         <RouterLink to="/comics" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 1, '--menu-delay': '180ms' }" @click="mobileOpen = false">漫画库</RouterLink>
         <RouterLink to="/images" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 2, '--menu-delay': '180ms' }" @click="mobileOpen = false">图片库</RouterLink>
         <RouterLink to="/freehand" class="nav-link mobile-nav__item menu-item-in" :style="{ '--item-index': 3, '--menu-delay': '180ms' }" @click="mobileOpen = false">手绘图</RouterLink>

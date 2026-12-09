@@ -76,7 +76,7 @@ async function handleAvatar(event) {
 async function handleLogout() {
   await auth.logout()
   toast('已退出登录', 'success')
-  router.push('/')
+  router.push({ name: 'home' })
 }
 
 onMounted(loadHistory)

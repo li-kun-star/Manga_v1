@@ -5,9 +5,15 @@ import { toast } from '../composables/useToast'
 const routes = [
   {
     path: '/',
+    name: 'landing',
+    component: () => import('../views/LandingView.vue'),
+    meta: { immersive: true, title: '漫域 · 二次元聚集地' }
+  },
+  {
+    path: '/home',
     name: 'home',
     component: () => import('../views/HomeView.vue'),
-    meta: { title: '漫域 · 二次元聚集地' }
+    meta: { title: '首页 · 漫域' }
   },
   {
     path: '/comics',

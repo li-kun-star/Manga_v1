@@ -25,7 +25,7 @@ async function submit() {
     const user = await auth.login({ username: username.value.trim(), password: password.value })
     toast(`欢迎回来，${user.nickname || user.username}`, 'success')
     const redirect = route.query.redirect
-    router.replace(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/')
+    router.replace(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/home')
   } catch (err) {
     error.value = err.message
   } finally {
