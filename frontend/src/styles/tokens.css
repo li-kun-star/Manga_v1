@@ -1,35 +1,60 @@
 :root {
-  /* 漫画纸面 + 墨线 + 一个紫色强调，避免柔光渐变和玻璃拟态 */
-  --ink: #17131f;
-  --ink-2: #3b3447;
-  --muted: #7c748c;
-  --paper: #fbf7ee;
-  --paper-2: #fffdf7;
-  --surface: #ffffff;
-  --violet: #6a4bff;
-  --violet-deep: #4a2ad4;
-  --pink: #ff4f8b;
-  --gold: #ffc400;
-  --line: rgba(23, 19, 31, 0.14);
-  --line-strong: #17131f;
+  /* 暗黑拟态设计系统 · 参考 haowallpaper-forum + stripe-press */
+  --ground: #232222;
+  --surface-card: #282828;
+  --surface-hi: #2f2f30;
+  --well: #1b1b1c;
+  --well-deep: #141415;
 
-  --font-display: "Noto Sans CJK SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  /* 语义映射（兼容全站现有组件变量） */
+  --paper: #232222;
+  --paper-2: #282828;
+  --surface: #1b1b1c;
+  --ink: #ffffff;
+  --ink-2: #b7b7b7;
+  --muted: rgba(255, 255, 255, 0.58);
+
+  --gold: #d8bf8c;
+  --gold-bright: #ecd096;
+  --amber: #f5a04a;
+  --green: #22c55e;
+  --green-soft: #4cc38a;
+  --pink: #ff8fa3;
+  --blue: #7fb3ff;
+  --star: #ffcf6e;
+
+  --violet: #d8bf8c;
+  --violet-deep: #ecd096;
+
+  --line: rgba(255, 255, 255, 0.12);
+  --line-dashed: rgba(255, 255, 255, 0.18);
+  --line-strong: rgba(255, 255, 255, 0.16);
+
+  --font-display: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-serif: "Noto Serif SC", "Instrument Serif", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-jp: "Noto Sans CJK JP", "Noto Sans JP", "Noto Sans CJK SC", sans-serif;
-  --font-ui: "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-pill: 4px;
+  --radius-xs: 10px;
+  --radius-sm: 14px;
+  --radius-md: 18px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
 
-  --shadow-card: 4px 4px 0 var(--ink);
-  --shadow-float: 7px 7px 0 var(--ink);
-  --shadow-inset: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+  --shadow-raised: 3px 3px 10px #191919, -3px -3px 10px rgba(92, 91, 92, 0.46);
+  --shadow-orb: 2px 2px 6px #191919, -2px -2px 6px rgba(92, 91, 92, 0.5);
+  --shadow-inset: inset 3px 3px 7px #151515, inset -3px -3px 7px rgba(92, 91, 92, 0.42);
+  --shadow-inset-sm: inset 2px 2px 5px #141415, inset -2px -2px 5px rgba(92, 91, 92, 0.36);
 
-  --header-h: 64px;
+  --shadow-card: var(--shadow-raised);
+  --shadow-float: 0 20px 46px rgba(0, 0, 0, 0.62), var(--shadow-raised);
 
-  /* 动效曲线：进入 / 落位 / 离开 / 同屏位移 / 小幅过冲 */
+  --header-h: 78px;
+
+  /* 动效曲线 */
+  --ease-std: cubic-bezier(0.4, 0, 0.3, 1);
+  --ease-book: cubic-bezier(0.455, 0.03, 0.515, 0.955);
   --ease-out: cubic-bezier(0, 0, 0.58, 1);
   --ease-out-strong: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in: cubic-bezier(0.42, 0, 1, 1);
@@ -37,7 +62,6 @@
   --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease: var(--ease-out-strong);
 
-  /* 动效时长：控件反馈 / 小浮层 / 大浮层 */
   --duration-fast: 120ms;
   --duration-sm: 160ms;
   --duration-md: 240ms;
@@ -46,6 +70,6 @@
   --motion-ease-morph: cubic-bezier(0.32, 0.72, 0, 1);
   --motion-media-open: 520ms;
   --motion-media-close: 460ms;
-  --motion-tab: 420ms;
-  --motion-list: 380ms;
+  --motion-tab: 380ms;
+  --motion-list: 340ms;
 }

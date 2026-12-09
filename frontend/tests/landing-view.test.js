@@ -10,7 +10,7 @@ const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8'
 test('根路径挂载沉浸式动效首页，主首页保留在 /home', () => {
   assert.match(router, /path:\s*'\/'[\s\S]*?name:\s*'landing'[\s\S]*?LandingView\.vue[\s\S]*?immersive:\s*true/)
   assert.match(router, /path:\s*'\/home'[\s\S]*?name:\s*'home'[\s\S]*?HomeView\.vue/)
-  assert.match(header, /<RouterLink to="\/home" class="nav-link">首页<\/RouterLink>/)
+  assert.match(header, /label:\s*'首页',\s*to:\s*'\/home'/)
 })
 
 test('动效首页拉取全站图片与手绘资源，并以瀑布流铺底', () => {

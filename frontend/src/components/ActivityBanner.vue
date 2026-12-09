@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { fetchCurrentActivity } from '../api/activity'
+import { markActivityTransition, transitionState } from '../utils/viewTransition'
 
 const activity = ref(null)
 const broken = ref(false)
@@ -49,8 +50,13 @@ onMounted(async () => {
     :to="`/activity/${activity.id}`"
     class="activity-banner"
     :class="`is-${activity.status}`"
+    :style="transitionState.activeActivityId === String(activity.id) ? { viewTransitionName: 'activity-hero-shared' } : undefined"
+    @click="markActivityTransition(activity.id)"
   >
-    <span class="activity-banner__cover">
+    <span
+      class="activity-banner__cover"
+      :style="transitionState.activeActivityId === String(activity.id) ? { viewTransitionName: 'activity-cover-shared' } : undefined"
+    >
       <img
         v-if="activity.coverUrl && !broken"
         :src="activity.coverUrl"
@@ -65,7 +71,10 @@ onMounted(async () => {
         <em class="activity-banner__status">{{ statusLabel }}</em>
         <small>{{ rangeText }}</small>
       </span>
-      <strong class="activity-banner__title">{{ activity.title }}</strong>
+      <strong
+        class="activity-banner__title"
+        :style="transitionState.activeActivityId === String(activity.id) ? { viewTransitionName: 'activity-title-shared' } : undefined"
+      >{{ activity.title }}</strong>
       <small v-if="activity.theme" class="activity-banner__theme">{{ activity.theme }}</small>
     </span>
     <span class="activity-banner__cta">进入活动 →</span>
@@ -78,18 +87,20 @@ onMounted(async () => {
   align-items: center;
   gap: 14px;
   margin-bottom: 18px;
-  padding: 12px 16px;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
-  transition: transform var(--duration-sm) var(--ease-out-strong), box-shadow var(--duration-sm) var(--ease-out-strong);
+  padding: 13px 18px;
+  border: 1px dashed rgba(216, 191, 140, 0.38);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 90% 50%, rgba(216, 191, 140, 0.14), transparent 55%),
+    var(--surface-card);
+  box-shadow: var(--shadow-raised);
+  transition: transform 200ms var(--motion-ease-morph), border-color 180ms ease;
 }
 
 @media (hover: hover) {
   .activity-banner:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 var(--violet);
+    transform: translateY(-2px);
+    border-color: var(--gold);
   }
 }
 
@@ -97,12 +108,12 @@ onMounted(async () => {
   flex: none;
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   overflow: hidden;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--paper);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: var(--well);
 }
 
 .activity-banner__cover img {
@@ -112,16 +123,15 @@ onMounted(async () => {
 }
 
 .activity-banner__fallback {
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 900;
-  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--gold-bright);
 }
 
 .activity-banner__body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -134,59 +144,65 @@ onMounted(async () => {
 .activity-banner__meta small {
   font-size: 11px;
   color: var(--muted);
+  font-family: var(--font-mono);
 }
 
 .activity-banner__status {
-  padding: 0 6px;
-  border: 1.5px solid var(--ink);
-  border-radius: 3px;
-  background: var(--violet);
-  color: #fff;
-  font-size: 10.5px;
+  padding: 2px 9px;
+  border: 1px solid rgba(34, 197, 94, 0.36);
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.16);
+  color: var(--green-soft);
+  font-size: 11px;
   font-style: normal;
-  font-weight: 800;
+  font-weight: 500;
 }
 
 .activity-banner.is-ended .activity-banner__status {
-  background: var(--gold);
-  color: var(--ink);
+  background: rgba(216, 191, 140, 0.16);
+  border-color: rgba(216, 191, 140, 0.36);
+  color: var(--gold-bright);
 }
 
 .activity-banner.is-upcoming .activity-banner__status {
-  background: var(--paper);
-  color: var(--ink);
+  background: rgba(245, 160, 74, 0.14);
+  border-color: rgba(245, 160, 74, 0.34);
+  color: var(--amber);
 }
 
 .activity-banner__title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .activity-banner__theme {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
-  color: var(--muted);
+  font-size: 12px;
+  color: var(--ink-2);
 }
 
 .activity-banner__cta {
   margin-left: auto;
   flex: none;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   font-size: 12px;
-  font-weight: 800;
-  color: var(--violet-deep);
+  font-weight: 500;
+  color: #ffffff;
 }
 
 @media (max-width: 640px) {
   .activity-banner {
     gap: 10px;
-    padding: 10px 12px;
+    padding: 11px 14px;
   }
 
   .activity-banner__cover {
@@ -195,7 +211,7 @@ onMounted(async () => {
   }
 
   .activity-banner__title {
-    font-size: 15px;
+    font-size: 14.5px;
   }
 
   .activity-banner__cta {

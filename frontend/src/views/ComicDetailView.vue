@@ -4,6 +4,7 @@ import { fetchComic, fetchEpisodes } from '../api/comic'
 import { chapterLabel } from '../utils/comicAssets'
 import { toast } from '../composables/useToast'
 import { useSlidingIndicator } from '../composables/useSlidingIndicator'
+import { markComicTransition, transitionState } from '../utils/viewTransition'
 
 const props = defineProps({
   id: { type: String, required: true }
@@ -133,19 +134,25 @@ onMounted(load)
 
     <template v-else-if="comic">
       <nav class="crumb" aria-label="面包屑">
-        <RouterLink to="/comics">漫画库</RouterLink>
+        <RouterLink to="/comics" @click="markComicTransition(comic.id)">漫画库</RouterLink>
         <span>/</span>
         <span>NO.{{ String(comic.id).padStart(3, '0') }}</span>
       </nav>
 
       <section class="detail-hero">
-        <div class="detail-cover">
+        <div
+          class="detail-cover"
+          :style="transitionState.activeComicId === String(comic.id) ? { viewTransitionName: 'comic-cover-shared' } : undefined"
+        >
           <img v-if="comic.cover && !coverBroken" :src="comic.cover" :alt="`${comic.title} 封面`" @error="coverBroken = true" />
           <div v-else class="detail-cover__fallback">{{ comic.title.slice(0, 1) }}</div>
         </div>
 
         <div class="detail-info">
-          <h1 class="detail-title">{{ comic.title }}</h1>
+          <h1
+            class="detail-title"
+            :style="transitionState.activeComicId === String(comic.id) ? { viewTransitionName: 'comic-title-shared' } : undefined"
+          >{{ comic.title }}</h1>
 
           <div class="detail-chips">
             <span class="chip">全 {{ comic.totalChapters }} 话</span>
@@ -284,20 +291,15 @@ onMounted(load)
   align-items: flex-start;
   gap: 30px;
   padding: 24px;
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: var(--paper-2);
-  box-shadow: 6px 6px 0 var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 22px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raised);
   overflow: hidden;
 }
 
 .detail-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(23, 19, 31, 0.09) 1px, transparent 1px);
-  background-size: 12px 12px;
-  pointer-events: none;
+  display: none;
 }
 
 .detail-cover {
@@ -306,11 +308,11 @@ onMounted(load)
   width: 204px;
   aspect-ratio: 3 / 4;
   flex: none;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
   overflow: hidden;
-  background: var(--paper);
-  box-shadow: 5px 5px 0 var(--ink);
+  background: var(--well);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.55);
 }
 
 .detail-cover img {
@@ -370,12 +372,12 @@ onMounted(load)
 .detail-progress {
   display: inline-block;
   margin-top: 16px;
-  padding: 3px 9px;
-  border: 1.5px dashed var(--ink);
-  border-radius: 2px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-2);
+  padding: 4px 12px;
+  border: 1px dashed var(--line-dashed);
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--gold-bright);
 }
 
 .detail-stamp {
@@ -411,8 +413,8 @@ onMounted(load)
   gap: 14px;
   flex-wrap: wrap;
   margin-bottom: 14px;
-  padding-bottom: 9px;
-  border-bottom: 2px solid var(--ink);
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--line-dashed);
 }
 
 .chapters__tools {
@@ -438,15 +440,15 @@ onMounted(load)
 .group-tabs {
   position: relative;
   display: flex;
-  gap: 5px;
+  gap: 6px;
   overflow-x: auto;
   padding-bottom: 4px;
   margin-bottom: 12px;
   scrollbar-width: none;
-  --tab-indicator-bg: var(--ink);
-  --tab-indicator-border: 1.5px solid var(--ink);
+  --tab-indicator-bg: rgba(216, 191, 140, 0.18);
+  --tab-indicator-border: 1px solid rgba(216, 191, 140, 0.45);
   --tab-indicator-shadow: none;
-  --tab-indicator-radius: 3px;
+  --tab-indicator-radius: 999px;
 }
 
 .group-tabs::-webkit-scrollbar {
@@ -454,24 +456,27 @@ onMounted(load)
 }
 
 .group-tab {
+  position: relative;
+  z-index: 1;
   flex: none;
-  padding: 5px 10px;
-  border: 1.5px solid var(--ink);
-  border-radius: 3px;
-  background: var(--paper-2);
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: var(--surface-card);
   color: var(--ink-2);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 11.5px;
+  font-weight: 500;
   transition: color 0.14s;
 }
 
 .group-tab:hover {
-  background: rgba(106, 75, 255, 0.12);
+  color: var(--ink);
 }
 
 .group-tab.is-active {
-  background: var(--ink);
-  color: #fff;
+  background: rgba(216, 191, 140, 0.18);
+  border-color: var(--gold);
+  color: var(--gold-bright);
 }
 
 .group-tabs.has-sliding-tabs .group-tab.is-active {
@@ -483,28 +488,29 @@ onMounted(load)
 .chapter-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 .chapter {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 10px;
-  border: 1.5px solid var(--ink);
-  border-radius: 3px;
-  background: var(--paper-2);
-  transition: background 0.14s, transform 0.14s;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 13px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-orb);
+  transition: border-color 0.16s, transform 0.16s;
 }
 
 .chapter:hover {
-  background: #fff;
-  transform: translate(-1px, -1px);
-  box-shadow: 2px 2px 0 var(--ink);
+  border-color: rgba(216, 191, 140, 0.5);
+  transform: translateY(-2px);
 }
 
 .chapter.is-read {
-  background: rgba(255, 79, 139, 0.14);
+  background: rgba(216, 191, 140, 0.1);
+  border-color: rgba(216, 191, 140, 0.34);
 }
 
 .chapter__no {
@@ -550,10 +556,10 @@ onMounted(load)
 
 .side-card {
   padding: 16px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raised);
 }
 
 .side-card__label {

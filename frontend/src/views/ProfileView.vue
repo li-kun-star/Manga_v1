@@ -190,14 +190,12 @@ onMounted(loadHistory)
 
 .profile__head {
   padding-bottom: 14px;
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 1px dashed var(--line-dashed);
 }
 
 .profile__head h1 {
-  font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
+  font-size: 26px;
+  font-weight: 600;
   color: var(--ink);
 }
 
@@ -218,33 +216,28 @@ onMounted(loadHistory)
 .id-card {
   position: relative;
   overflow: hidden;
-  padding: 22px 20px 20px;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  background: var(--paper-2);
+  padding: 24px 20px 22px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 20px;
+  background: var(--surface-card);
   color: var(--ink);
-  box-shadow: 5px 5px 0 var(--ink);
+  box-shadow: var(--shadow-raised);
   text-align: center;
 }
 
 .id-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(23, 19, 31, 0.08) 1px, transparent 1px);
-  background-size: 11px 11px;
-  pointer-events: none;
+  display: none;
 }
 
 .id-card__avatar {
   position: relative;
-  width: 80px;
-  height: 80px;
+  width: 82px;
+  height: 82px;
   margin: 4px auto 0;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  padding: 2px;
-  background: var(--surface);
+  border: 2px solid rgba(216, 191, 140, 0.65);
+  border-radius: 50%;
+  padding: 3px;
+  background: var(--well);
 }
 
 .id-card__avatar img,
@@ -253,28 +246,25 @@ onMounted(loadHistory)
   place-items: center;
   width: 100%;
   height: 100%;
-  border-radius: 2px;
+  border-radius: 50%;
   object-fit: cover;
-  background:
-    radial-gradient(circle, rgba(23, 19, 31, 0.14) 1px, transparent 1px),
-    var(--paper);
-  background-size: 8px 8px;
-  font-family: var(--font-display);
+  background: var(--ground);
   font-size: 28px;
-  font-weight: 900;
+  font-weight: 600;
+  color: var(--gold-bright);
 }
 
 .id-card__camera {
   position: absolute;
-  right: -10px;
-  bottom: -8px;
-  padding: 2px 7px;
-  border: 1.5px solid var(--ink);
-  border-radius: 2px;
-  background: var(--violet);
-  color: #fff;
-  font-size: 9.5px;
-  font-weight: 700;
+  right: -8px;
+  bottom: -4px;
+  padding: 3px 9px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: #2e281e;
+  color: var(--gold-bright);
+  font-size: 10px;
+  font-weight: 500;
 }
 
 .id-card h2 {
@@ -302,9 +292,9 @@ onMounted(loadHistory)
   gap: 8px;
   margin: 18px 0 0;
   padding-top: 12px;
-  border-top: 1.5px dashed rgba(23, 19, 31, 0.32);
+  border-top: 1px dashed var(--line-dashed);
   text-align: left;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .id-card__meta div {
@@ -340,10 +330,10 @@ onMounted(loadHistory)
 
 .panel {
   padding: 20px 22px;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raised);
 }
 
 .panel__head {
@@ -351,15 +341,14 @@ onMounted(loadHistory)
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
   margin-bottom: 14px;
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 1px dashed var(--line-dashed);
 }
 
 .panel__head h2 {
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 900;
+  font-size: 18px;
+  font-weight: 600;
   color: var(--ink);
 }
 
@@ -397,13 +386,14 @@ onMounted(loadHistory)
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 8px;
-  border-bottom: 1.5px dashed rgba(23, 19, 31, 0.24);
+  padding: 10px 10px;
+  border-radius: 12px;
+  border-bottom: 1px dashed var(--line-dashed);
   transition: background 0.14s;
 }
 
 .history__row:hover {
-  background: rgba(106, 75, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .history__no {

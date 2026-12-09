@@ -21,16 +21,17 @@ export function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia(REDUCED_QUERY).matches
 }
 
-function scaledDuration(value) {
-  return isMobile() ? value : Math.round((value * 2) / 3)
+function scaledDuration(value, trigger = 'pointer') {
+  const base = isMobile() ? value : Math.round((value * 2) / 3)
+  return trigger === 'keyboard' ? Math.round(base * 0.68) : base
 }
 
-function openDuration() {
-  return scaledDuration(Number.parseFloat(cssVar('--motion-media-open', '520ms')) || 520)
+function openDuration(trigger = 'pointer') {
+  return scaledDuration(Number.parseFloat(cssVar('--motion-media-open', '500ms')) || 500, trigger)
 }
 
-function closeDuration() {
-  return scaledDuration(Number.parseFloat(cssVar('--motion-media-close', '460ms')) || 460)
+function closeDuration(trigger = 'pointer') {
+  return scaledDuration(Number.parseFloat(cssVar('--motion-media-close', '450ms')) || 450, trigger)
 }
 
 function morphEase() {
@@ -102,16 +103,6 @@ function paintedImageRect(image) {
   }
 }
 
-function isCroppedSource(image) {
-  if (!image.naturalWidth || !image.naturalHeight) return true
-  const rect = image.getBoundingClientRect()
-  if (!rect.width || !rect.height) return true
-  if (getComputedStyle(image).objectFit === 'contain') return false
-  const visible = rect.width / rect.height
-  const natural = image.naturalWidth / image.naturalHeight
-  return Math.abs(visible - natural) > 0.02
-}
-
 function canMorph(sourceImage, targetImage) {
   if (!sourceImage || !targetImage) return false
   if (!sourceImage.isConnected || !targetImage.isConnected) return false
@@ -121,7 +112,7 @@ function canMorph(sourceImage, targetImage) {
   const targetRect = targetImage.getBoundingClientRect()
   if (sourceRect.width < 8 || sourceRect.height < 8) return false
   if (targetRect.width < 8 || targetRect.height < 8) return false
-  return !isCroppedSource(sourceImage)
+  return true
 }
 
 function validRects(...rects) {
@@ -132,27 +123,29 @@ function normalizeShadow(value) {
   return !value || value === 'none' ? '0 0 0 rgba(0, 0, 0, 0)' : value
 }
 
-function frameStyles(sourceElement, targetElement) {
-  const source = getComputedStyle(sourceElement)
-  const target = getComputedStyle(targetElement)
+function snapshotSurface(element) {
+  const cs = getComputedStyle(element)
   return {
-    from: {
-      radius: source.borderRadius || '0px',
-      background: source.backgroundColor || 'transparent',
-      shadow: normalizeShadow(source.boxShadow)
-    },
-    to: {
-      radius: target.borderRadius || '0px',
-      background: target.backgroundColor || 'transparent',
-      shadow: normalizeShadow(target.boxShadow)
-    }
+    radius: cs.borderRadius || '16px',
+    background: cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' ? cs.backgroundColor : '#282828',
+    borderWidth: cs.borderTopWidth || '1px',
+    borderStyle: cs.borderTopStyle && cs.borderTopStyle !== 'none' ? cs.borderTopStyle : 'solid',
+    borderColor: cs.borderTopColor || 'rgba(255, 255, 255, 0.12)',
+    shadow: normalizeShadow(cs.boxShadow)
+  }
+}
+
+function frameStyles(sourceElement, targetElement) {
+  return {
+    from: snapshotSurface(sourceElement),
+    to: snapshotSurface(targetElement)
   }
 }
 
 function backdropColor(element) {
   const value = getComputedStyle(element).backgroundColor
   if (!value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)') {
-    return 'rgba(23, 19, 31, 0.68)'
+    return 'rgba(12, 12, 13, 0.8)'
   }
   return value
 }
@@ -175,46 +168,50 @@ function transparentColor(color) {
   return withAlpha(color, 0)
 }
 
-function createFrameGhost(host, rect, style) {
+/* 使用固定终点矩形 + 纯 transform 反向缩放/平移（FLIP），杜绝 left/top/width/height 触发布局重排 */
+function createFrameGhost(host, targetRect, style) {
   const ghost = document.createElement('div')
   ghost.setAttribute('aria-hidden', 'true')
   Object.assign(ghost.style, {
     position: 'fixed',
-    left: `${rect.left}px`,
-    top: `${rect.top}px`,
-    width: `${rect.width}px`,
-    height: `${rect.height}px`,
+    left: `${targetRect.left}px`,
+    top: `${targetRect.top}px`,
+    width: `${targetRect.width}px`,
+    height: `${targetRect.height}px`,
     boxSizing: 'border-box',
-    zIndex: '0',
+    transformOrigin: 'top left',
+    zIndex: '1',
     pointerEvents: 'none',
     overflow: 'hidden',
-    border: '2px solid var(--ink)',
-    borderRadius: style.from.radius,
-    backgroundColor: style.from.background,
-    boxShadow: style.from.shadow,
-    willChange: 'left, top, width, height, border-radius'
+    borderWidth: style.to.borderWidth,
+    borderStyle: style.to.borderStyle,
+    borderColor: style.to.borderColor,
+    borderRadius: style.to.radius,
+    backgroundColor: style.to.background,
+    boxShadow: style.to.shadow,
+    willChange: 'transform, border-radius'
   })
   host.appendChild(ghost)
   return ghost
 }
 
-function createImageGhost(host, rect, src, radius) {
+function createImageGhost(host, targetRect, src, radius, objectFit = 'cover') {
   const ghost = document.createElement('div')
   ghost.setAttribute('aria-hidden', 'true')
   Object.assign(ghost.style, {
     position: 'fixed',
-    left: `${rect.left}px`,
-    top: `${rect.top}px`,
-    width: `${rect.width}px`,
-    height: `${rect.height}px`,
+    left: `${targetRect.left}px`,
+    top: `${targetRect.top}px`,
+    width: `${targetRect.width}px`,
+    height: `${targetRect.height}px`,
     boxSizing: 'border-box',
     transformOrigin: 'top left',
     zIndex: '2',
     pointerEvents: 'none',
     overflow: 'hidden',
     borderRadius: radius,
-    backgroundColor: 'var(--paper-2)',
-    willChange: 'transform'
+    backgroundColor: '#141415',
+    willChange: 'transform, border-radius'
   })
   const image = document.createElement('img')
   image.src = src
@@ -224,7 +221,7 @@ function createImageGhost(host, rect, src, radius) {
     display: 'block',
     width: '100%',
     height: '100%',
-    objectFit: 'cover',
+    objectFit,
     pointerEvents: 'none',
     userSelect: 'none',
     WebkitUserDrag: 'none'
@@ -234,43 +231,20 @@ function createImageGhost(host, rect, src, radius) {
   return ghost
 }
 
-function animateFrame(ghost, from, to, style, duration) {
+function animateFlipTransform(ghost, from, to, fromExtra, toExtra, duration) {
+  const dx = from.left - to.left
+  const dy = from.top - to.top
+  const sx = from.width / to.width
+  const sy = from.height / to.height
   return ghost.animate(
     [
       {
-        left: `${from.left}px`,
-        top: `${from.top}px`,
-        width: `${from.width}px`,
-        height: `${from.height}px`,
-        borderRadius: style.from.radius,
-        backgroundColor: style.from.background,
-        boxShadow: style.from.shadow
+        transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
+        ...fromExtra
       },
       {
-        left: `${to.left}px`,
-        top: `${to.top}px`,
-        width: `${to.width}px`,
-        height: `${to.height}px`,
-        borderRadius: style.to.radius,
-        backgroundColor: style.to.background,
-        boxShadow: style.to.shadow
-      }
-    ],
-    { duration, easing: morphEase(), fill: 'forwards' }
-  )
-}
-
-function animateImage(ghost, from, to, fromRadius, toRadius, duration) {
-  const scaleX = to.width / from.width
-  const scaleY = to.height / from.height
-  const dx = to.left - from.left
-  const dy = to.top - from.top
-  return ghost.animate(
-    [
-      { transform: 'translate3d(0, 0, 0) scale(1, 1)', borderRadius: fromRadius },
-      {
-        transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX}, ${scaleY})`,
-        borderRadius: toRadius
+        transform: 'translate3d(0, 0, 0) scale(1, 1)',
+        ...toExtra
       }
     ],
     { duration, easing: morphEase(), fill: 'forwards' }
@@ -286,7 +260,7 @@ function animateBackdrop(element, direction, duration, fromColor) {
   return element.animate(
     [{ backgroundColor: start }, { backgroundColor: end }],
     {
-      duration: direction === 'in' ? duration * 0.3 : duration,
+      duration: direction === 'in' ? duration * 0.35 : duration,
       easing: direction === 'in' ? 'ease-out' : 'ease-in',
       fill: 'forwards'
     }
@@ -367,7 +341,8 @@ export function useMediaMorph() {
       backdropEl,
       hostEl,
       hideSourceFrame = false,
-      contentEls = []
+      contentEls = [],
+      trigger = 'pointer'
     } = options
     if (!backdropEl) return
 
@@ -386,7 +361,7 @@ export function useMediaMorph() {
         contentEls: elements,
         direction: 'in',
         id,
-        duration: reduced ? 150 : 200
+        duration: reduced ? 150 : 190
       })
       return
     }
@@ -405,7 +380,7 @@ export function useMediaMorph() {
         contentEls: elements,
         direction: 'in',
         id,
-        duration: prefersReducedMotion() ? 150 : 200
+        duration: prefersReducedMotion() ? 150 : 190
       })
       return
     }
@@ -420,31 +395,58 @@ export function useMediaMorph() {
         contentEls: elements,
         direction: 'in',
         id,
-        duration: prefersReducedMotion() ? 150 : 200
+        duration: prefersReducedMotion() ? 150 : 190
       })
       return
     }
 
-    const duration = openDuration()
+    const duration = openDuration(trigger)
     const style = frameStyles(frameSource, frameTarget)
-    const sourceRadius = getComputedStyle(frameSource).borderRadius || '0px'
-    const targetRadius = getComputedStyle(targetImgEl).borderRadius || '0px'
+    const sourceRadius = getComputedStyle(sourceImgEl).borderRadius || style.from.radius
+    const targetRadius = getComputedStyle(targetImgEl).borderRadius || '12px'
     const src = targetImgEl.currentSrc || targetImgEl.src || sourceImgEl.currentSrc || sourceImgEl.src
 
-    const frameGhost = createFrameGhost(host, fromFrame, style)
-    const imageGhost = createImageGhost(host, fromImage, src, sourceRadius)
+    const frameGhost = createFrameGhost(host, toFrame, style)
+    const imageGhost = createImageGhost(host, toImage, src, targetRadius, 'cover')
     sourceImgEl.style.visibility = 'hidden'
     if (hideSourceFrame && frameSource !== sourceImgEl) frameSource.style.visibility = 'hidden'
+
     const animations = [
-      animateFrame(frameGhost, fromFrame, toFrame, style, duration),
-      animateImage(imageGhost, fromImage, toImage, sourceRadius, targetRadius, duration),
+      animateFlipTransform(
+        frameGhost,
+        fromFrame,
+        toFrame,
+        {
+          borderRadius: style.from.radius,
+          backgroundColor: style.from.background,
+          borderColor: style.from.borderColor,
+          boxShadow: style.from.shadow
+        },
+        {
+          borderRadius: style.to.radius,
+          backgroundColor: style.to.background,
+          borderColor: style.to.borderColor,
+          boxShadow: style.to.shadow
+        },
+        duration
+      ),
+      animateFlipTransform(
+        imageGhost,
+        fromImage,
+        toImage,
+        { borderRadius: sourceRadius },
+        { borderRadius: targetRadius },
+        duration
+      ),
       animateBackdrop(backdropEl, 'in', duration)
     ]
+
+    // 仅在终点存在的内容于位移完成 50% 后淡入
     elements.forEach((element) => {
       animations.push(
         element.animate(
           [{ opacity: 0 }, { opacity: 1 }],
-          { duration: duration * 0.45, delay: duration * 0.55, easing: 'ease-out', fill: 'forwards' }
+          { duration: duration * 0.45, delay: duration * 0.5, easing: 'ease-out', fill: 'forwards' }
         )
       )
     })
@@ -482,11 +484,7 @@ export function useMediaMorph() {
     const previous = state
     const previousFrameRect = previous?.frameGhost ? rectOf(previous.frameGhost) : null
     const previousImageRect = previous?.imageGhost ? rectOf(previous.imageGhost) : null
-    const previousFrameStyle = previous?.frameGhost ? {
-      radius: getComputedStyle(previous.frameGhost).borderRadius,
-      background: getComputedStyle(previous.frameGhost).backgroundColor,
-      shadow: normalizeShadow(getComputedStyle(previous.frameGhost).boxShadow)
-    } : null
+    const previousFrameStyle = previous?.frameGhost ? snapshotSurface(previous.frameGhost) : null
     const previousImageRadius = previous?.imageGhost
       ? getComputedStyle(previous.imageGhost).borderRadius
       : null
@@ -521,7 +519,8 @@ export function useMediaMorph() {
       targetFrameEl,
       backdropEl,
       hostEl,
-      hideSourceFrame = false
+      hideSourceFrame = false,
+      trigger = 'pointer'
     } = options
     if (!backdropEl) return
     const host = hostEl || backdropEl
@@ -536,7 +535,7 @@ export function useMediaMorph() {
         direction: 'out',
         id,
         fromColor: currentBackdrop,
-        duration: reduced ? 150 : 200
+        duration: reduced ? 150 : 190
       })
       return
     }
@@ -552,27 +551,54 @@ export function useMediaMorph() {
         direction: 'out',
         id,
         fromColor: currentBackdrop,
-        duration: reduced ? 150 : 200
+        duration: reduced ? 150 : 190
       })
       return
     }
 
-    const duration = closeDuration()
+    const duration = closeDuration(trigger)
     const style = frameStyles(frameTarget, frameSource)
     if (previousFrameStyle) style.from = previousFrameStyle
-    const fromRadius = previousImageRadius || getComputedStyle(targetImgEl).borderRadius || '0px'
-    const toRadius = getComputedStyle(frameSource).borderRadius || '0px'
+    const fromRadius = previousImageRadius || getComputedStyle(targetImgEl).borderRadius || '12px'
+    const toRadius = getComputedStyle(sourceImgEl).borderRadius || style.to.radius
     const src = targetImgEl.currentSrc || targetImgEl.src || sourceImgEl.currentSrc || sourceImgEl.src
 
-    const frameGhost = createFrameGhost(host, fromFrame, style)
-    const imageGhost = createImageGhost(host, fromImage, src, fromRadius)
+    const frameGhost = createFrameGhost(host, toFrame, style)
+    const imageGhost = createImageGhost(host, toImage, src, toRadius, 'cover')
     sourceImgEl.style.visibility = 'hidden'
     if (hideSourceFrame && frameSource !== sourceImgEl) frameSource.style.visibility = 'hidden'
+
     const animations = [
-      animateFrame(frameGhost, fromFrame, toFrame, style, duration),
-      animateImage(imageGhost, fromImage, toImage, fromRadius, toRadius, duration),
+      animateFlipTransform(
+        frameGhost,
+        fromFrame,
+        toFrame,
+        {
+          borderRadius: style.from.radius,
+          backgroundColor: style.from.background,
+          borderColor: style.from.borderColor,
+          boxShadow: style.from.shadow
+        },
+        {
+          borderRadius: style.to.radius,
+          backgroundColor: style.to.background,
+          borderColor: style.to.borderColor,
+          boxShadow: style.to.shadow
+        },
+        duration
+      ),
+      animateFlipTransform(
+        imageGhost,
+        fromImage,
+        toImage,
+        { borderRadius: fromRadius },
+        { borderRadius: toRadius },
+        duration
+      ),
       animateBackdrop(backdropEl, 'out', duration, currentBackdrop)
     ]
+
+    // 仅在弹窗内存在的内容在前 30% 进度内淡出
     elements.forEach((element, index) => {
       animations.push(
         element.animate(

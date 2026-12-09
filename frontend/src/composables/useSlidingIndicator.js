@@ -35,6 +35,15 @@ export function useSlidingIndicator(containerRef, options = {}) {
   let lastActive = null
   let lastRect = null
   let resizePending = false
+  let lastInputWasKeyboard = false
+
+  function onKeydown() {
+    lastInputWasKeyboard = true
+  }
+
+  function onPointerdown() {
+    lastInputWasKeyboard = false
+  }
 
   function metrics() {
     const style = getComputedStyle(container)
@@ -74,18 +83,19 @@ export function useSlidingIndicator(containerRef, options = {}) {
     indicator.style.top = `${rect.top}px`
     indicator.style.width = `${rect.width}px`
     indicator.style.height = `${rect.height}px`
+    indicator.style.transform = ''
   }
 
   function stop() {
     if (!animation) return
     const rect = currentRect()
-    if (rect) place(rect)
     try {
       animation.cancel()
     } catch {
       /* 忽略已结束动画 */
     }
     animation = null
+    if (rect) place(rect)
   }
 
   function observeTabs() {
@@ -119,6 +129,7 @@ export function useSlidingIndicator(containerRef, options = {}) {
     }
     indicator.style.opacity = '1'
     const target = measure(active)
+    if (target.width <= 0 || target.height <= 0) return
 
     if (!lastRect || !lastActive) {
       stop()
@@ -131,7 +142,7 @@ export function useSlidingIndicator(containerRef, options = {}) {
     if (!animated || prefersReducedMotion()) {
       stop()
       place(target)
-      if (prefersReducedMotion()) {
+      if (animated && prefersReducedMotion()) {
         indicator.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
       }
       lastActive = active
@@ -147,27 +158,35 @@ export function useSlidingIndicator(containerRef, options = {}) {
     if (rowChanged || unchanged) {
       stop()
       place(target)
-      indicator.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
+      if (rowChanged) {
+        indicator.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
+      }
       lastActive = active
       lastRect = target
       return
     }
 
+    // 读取当前帧实时矩形（支持快速连点中途接管）
     const from = currentRect() || lastRect
     stop()
-    indicator.style.top = `${target.top}px`
-    indicator.style.height = `${target.height}px`
-    const rightward = target.left >= from.left
-    const midLeft = rightward ? from.left : target.left
-    const midWidth = rightward
-      ? target.left + target.width - from.left
-      : from.left + from.width - target.left
-    const ms = isMobile() ? duration : Math.round((duration * 2) / 3)
+    place(target)
+
+    // 纯 transform FLIP：前缘先走、后缘跟进，途中拉伸且高度压缩约 15%
+    const startDx = from.left - target.left
+    const startSx = from.width / target.width
+    const midLeft = Math.min(from.left, target.left)
+    const midRight = Math.max(from.left + from.width, target.left + target.width)
+    const midDx = midLeft - target.left
+    const midSx = (midRight - midLeft) / target.width
+
+    const baseMs = isMobile() ? duration : Math.round((duration * 2) / 3)
+    const ms = lastInputWasKeyboard ? Math.round(baseMs * 0.68) : baseMs
+
     const next = indicator.animate(
       [
-        { left: `${from.left}px`, width: `${from.width}px`, transform: 'scaleY(1)' },
-        { left: `${midLeft}px`, width: `${midWidth}px`, transform: 'scaleY(0.85)', offset: 0.5 },
-        { left: `${target.left}px`, width: `${target.width}px`, transform: 'scaleY(1)' }
+        { transform: `translate3d(${startDx}px, 0, 0) scale(${startSx}, 1)` },
+        { transform: `translate3d(${midDx}px, 0, 0) scale(${midSx}, 0.85)`, offset: 0.45 },
+        { transform: 'translate3d(0, 0, 0) scale(1, 1)' }
       ],
       { duration: ms, easing, fill: 'forwards' }
     )
@@ -176,13 +195,13 @@ export function useSlidingIndicator(containerRef, options = {}) {
     lastRect = target
     next.finished.finally(() => {
       if (animation !== next) return
-      place(target)
       try {
         next.cancel()
       } catch {
         /* 忽略已结束动画 */
       }
       animation = null
+      place(target)
       if (resizePending) {
         resizePending = false
         refresh(false)
@@ -195,8 +214,12 @@ export function useSlidingIndicator(containerRef, options = {}) {
     if (!element) return
     container = element
     container.classList.add('has-sliding-tabs')
+    container.addEventListener('keydown', onKeydown)
+    container.addEventListener('pointerdown', onPointerdown)
+
     indicator = document.createElement('span')
     indicator.className = 'tab-indicator'
+    indicator.style.transformOrigin = 'left center'
     indicator.setAttribute('aria-hidden', 'true')
     container.appendChild(indicator)
 
@@ -229,6 +252,10 @@ export function useSlidingIndicator(containerRef, options = {}) {
       frame = 0
     }
     stop()
+    if (container) {
+      container.removeEventListener('keydown', onKeydown)
+      container.removeEventListener('pointerdown', onPointerdown)
+    }
     mutation?.disconnect()
     resize?.disconnect()
     indicator?.remove()

@@ -8,12 +8,12 @@ defineProps({
 
 <template>
   <div class="auth container">
-    <div class="auth__card">
+    <div class="auth__card neu-panel">
       <RouterLink to="/home" class="auth__brand">
         <span class="auth__mark" aria-hidden="true">漫</span>
         <span>
           漫域
-          <small>マンガ</small>
+          <small>MANGA HUB</small>
         </span>
       </RouterLink>
 
@@ -30,97 +30,80 @@ defineProps({
 .auth {
   display: grid;
   place-items: center;
-  padding: 38px 0 10px;
+  padding: 36px 0 18px;
 }
 
 .auth__card {
   position: relative;
-  width: min(420px, 100%);
-  padding: 28px 30px 26px;
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: var(--paper-2);
-  box-shadow: 8px 8px 0 var(--ink);
+  width: min(440px, 100%);
+  padding: 30px 32px 28px;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 86% 10%, rgba(216, 191, 140, 0.1), transparent 52%),
+    var(--surface-card);
   overflow: hidden;
 }
 
-.auth__card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(23, 19, 31, 0.08) 1px, transparent 1px);
-  background-size: 12px 12px;
-  pointer-events: none;
-}
-
 .auth__brand {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 900;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 600;
   letter-spacing: 0.08em;
 }
 
 .auth__brand small {
-  margin-left: 5px;
-  font-family: var(--font-jp);
-  font-size: 8px;
-  letter-spacing: 0.2em;
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
   color: var(--muted);
 }
 
 .auth__mark {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--violet);
-  color: #fff;
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 900;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(216, 191, 140, 0.55);
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--gold-bright);
+  box-shadow: var(--shadow-inset-sm);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .auth__kicker {
-  position: relative;
-  margin-top: 24px;
-  font-family: var(--font-jp);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  color: var(--violet);
+  margin-top: 22px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--gold);
 }
 
 .auth__card h1 {
-  position: relative;
   margin-top: 6px;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 900;
-  line-height: 1.2;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .auth__sub {
-  position: relative;
   margin-top: 6px;
-  margin-bottom: 18px;
-  font-size: 12px;
+  margin-bottom: 20px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
 @media (max-width: 520px) {
   .auth {
-    padding-top: 22px;
+    padding-top: 18px;
   }
 
   .auth__card {
-    padding: 22px 18px;
-    box-shadow: 5px 5px 0 var(--ink);
+    padding: 24px 20px;
   }
 }
 </style>

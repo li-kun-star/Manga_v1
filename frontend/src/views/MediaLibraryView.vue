@@ -21,6 +21,7 @@ import {
   useMediaMorph
 } from '../composables/useMediaMorph'
 import { useSlidingIndicator } from '../composables/useSlidingIndicator'
+import { animateFromTrigger, createFlipTracker } from '../composables/useFlipGroup'
 import { landStyle, scrollListTo } from '../utils/listLanding'
 import ActivityBanner from '../components/ActivityBanner.vue'
 import { toggleLike } from '../api/like'
@@ -71,6 +72,10 @@ const sort = ref('latest')
 const sortOpen = ref(false)
 const sortButton = ref(null)
 const sortMenu = ref(null)
+const sortHoverStyle = ref({ opacity: 0, transform: 'translate3d(0, 0, 0)', height: '0px' })
+const mediaGridRef = ref(null)
+const waterfallFlip = createFlipTracker(() => mediaGridRef.value)
+let pendingWaterfallFlip = false
 const loading = ref(true)
 const error = ref('')
 const categories = ref([])
@@ -85,7 +90,10 @@ useSlidingIndicator(categoryTabs, {
 
 const MAX_UPLOAD_COUNT = 9
 const uploadOpen = ref(false)
+const uploadClosing = ref(false)
+const uploadBackdropRef = ref(null)
 const uploadInput = ref(null)
+let uploadTriggerEl = null
 const uploadItems = ref([])
 const uploadCategory = ref('')
 const uploadError = ref('')
@@ -138,7 +146,10 @@ let previousFocus = null
 async function load() {
   const current = config.value
   const isCurrent = listGate.begin()
-  loading.value = true
+  const animateFlip = pendingWaterfallFlip && items.value.length > 0
+  pendingWaterfallFlip = false
+  if (animateFlip) waterfallFlip.capture()
+  if (!animateFlip) loading.value = true
   error.value = ''
   try {
     const data = await current.fetchList({
@@ -153,6 +164,9 @@ async function load() {
     if (pageNum.value > 1 && !items.value.length) {
       pageNum.value -= 1
       await load()
+    } else if (animateFlip) {
+      await nextTick()
+      waterfallFlip.play({ grid: true })
     }
   } catch (err) {
     if (!isCurrent()) return
@@ -180,6 +194,7 @@ async function selectCategory(categoryId) {
   if (activeCategoryId.value === next) return
   activeCategoryId.value = next
   pageNum.value = 1
+  pendingWaterfallFlip = true
   await load()
   await nextTick()
   scrollListTo(toolbarRef.value)
@@ -187,13 +202,33 @@ async function selectCategory(categoryId) {
 
 function toggleSortMenu() {
   sortOpen.value = !sortOpen.value
+  if (!sortOpen.value) hideSortHover()
+}
+
+function moveSortHover(event) {
+  const host = sortMenu.value
+  const item = event.currentTarget
+  if (!host || !item) return
+  const hostRect = host.getBoundingClientRect()
+  const itemRect = item.getBoundingClientRect()
+  sortHoverStyle.value = {
+    opacity: 1,
+    height: `${itemRect.height}px`,
+    transform: `translate3d(0, ${itemRect.top - hostRect.top - 6}px, 0)`
+  }
+}
+
+function hideSortHover() {
+  sortHoverStyle.value = { ...sortHoverStyle.value, opacity: 0 }
 }
 
 async function selectSort(value) {
   sortOpen.value = false
+  hideSortHover()
   if (sort.value === value) return
   sort.value = value
   pageNum.value = 1
+  pendingWaterfallFlip = true
   await load()
   await nextTick()
   scrollListTo(toolbarRef.value)
@@ -228,20 +263,35 @@ function clearUpload() {
   if (uploadInput.value) uploadInput.value.value = ''
 }
 
-function openUpload(event) {
+async function openUpload(event) {
   if (!auth.isLoggedIn) {
     toast('请先登录', 'error')
     router.push({ name: 'login', query: { redirect: route.fullPath } })
     return
   }
+  if (uploadOpen.value || uploadClosing.value) return
   previousFocus = event?.currentTarget || document.activeElement
+  uploadTriggerEl = previousFocus
+  const inputSource = event && event.detail === 0 ? 'keyboard' : 'pointer'
   clearUpload()
   uploadOpen.value = true
+  await nextTick()
+  await animateFromTrigger(uploadTriggerEl, uploadDialog.value, uploadBackdropRef.value, {
+    direction: 'in',
+    trigger: inputSource
+  })
 }
 
-function closeUpload() {
-  if (uploading.value) return
+async function closeUpload(inputSource = 'pointer') {
+  if (uploading.value || !uploadOpen.value || uploadClosing.value) return
+  uploadClosing.value = true
+  await animateFromTrigger(uploadTriggerEl, uploadDialog.value, uploadBackdropRef.value, {
+    direction: 'out',
+    trigger: inputSource
+  })
   uploadOpen.value = false
+  uploadClosing.value = false
+  uploadTriggerEl = null
   clearUpload()
 }
 
@@ -390,6 +440,7 @@ async function openDetail(id, event) {
   const current = config.value
   const isCurrent = detailGate.begin()
   const trigger = event?.currentTarget || document.activeElement
+  const inputSource = event && event.detail === 0 ? 'keyboard' : 'pointer'
   const sourceImage = trigger?.querySelector?.('img') || null
   previousFocus = trigger
   detailSeed.value = { id, url: sourceImage?.currentSrc || sourceImage?.src || '' }
@@ -407,10 +458,11 @@ async function openDetail(id, event) {
     sourceImgEl: sourceImage,
     sourceFrameEl: trigger,
     targetImgEl: detailImage.value,
-    targetFrameEl: detailImageWrap.value,
+    targetFrameEl: detailDialog.value,
     backdropEl: detailBackdrop.value,
     hideSourceFrame: true,
-    contentEls: [detailDialog.value]
+    contentEls: [detailDialog.value],
+    trigger: inputSource
   }).then(() => {
     if (detailOpen.value && !detailClosing.value) drag.attach(detailImageWrap.value)
   })
@@ -426,11 +478,11 @@ async function openDetail(id, event) {
   await morphing
 }
 
-function closeDetail() {
-  return runCloseDetail()
+function closeDetail(inputSource = 'pointer') {
+  return runCloseDetail(inputSource)
 }
 
-async function runCloseDetail() {
+async function runCloseDetail(inputSource = 'pointer') {
   if (!detailOpen.value || detailClosing.value) return
   detailClosing.value = true
   detailGate.invalidate()
@@ -440,10 +492,11 @@ async function runCloseDetail() {
     sourceImgEl: sourceImage,
     sourceFrameEl: source,
     targetImgEl: detailImage.value,
-    targetFrameEl: detailImageWrap.value,
+    targetFrameEl: detailDialog.value,
     backdropEl: detailBackdrop.value,
     hideSourceFrame: true,
-    contentEls: [detailDialog.value]
+    contentEls: [detailDialog.value],
+    trigger: inputSource
   })
   drag.reset()
   await closing
@@ -505,8 +558,8 @@ function handleKey(event) {
       sortOpen.value = false
       return
     }
-    if (detailOpen.value) closeDetail()
-    else if (uploadOpen.value) closeUpload()
+    if (detailOpen.value) closeDetail('keyboard')
+    else if (uploadOpen.value) closeUpload('keyboard')
     return
   }
   if (event.key !== 'Tab' || !modalOpen.value) return
@@ -621,16 +674,19 @@ onBeforeUnmount(() => {
             <span class="sort-btn__caret" :class="{ 'is-open': sortOpen }" aria-hidden="true">⌄</span>
           </button>
           <Transition name="sort-menu">
-            <div v-if="sortOpen" ref="sortMenu" class="sort-menu" role="listbox" aria-label="排序方式">
+            <div v-if="sortOpen" ref="sortMenu" class="sort-menu" role="listbox" aria-label="排序方式" @mouseleave="hideSortHover">
+              <span class="sort-menu__highlight" :style="sortHoverStyle" aria-hidden="true"></span>
               <button
                 v-for="(option, index) in SORT_OPTIONS"
                 :key="option.value"
                 type="button"
                 class="sort-menu__item menu-item-in"
                 :class="{ 'is-active': sort === option.value }"
-                :style="{ '--item-index': index, '--menu-delay': '120ms' }"
+                :style="{ '--item-index': index, '--menu-delay': '80ms' }"
                 role="option"
                 :aria-selected="sort === option.value"
+                @mouseenter="moveSortHover"
+                @focus="moveSortHover"
                 @click="selectSort(option.value)"
               >{{ option.label }}</button>
             </div>
@@ -653,12 +709,13 @@ onBeforeUnmount(() => {
       <button type="button" class="btn btn--ghost btn--sm" @click="load">重新加载</button>
     </div>
 
-    <div v-else-if="items.length" class="media-grid">
+    <div v-else-if="items.length" ref="mediaGridRef" class="media-grid">
       <button
         v-for="(item, index) in items"
         :key="mediaKey(item)"
         type="button"
         class="media-card list-land-item"
+        :data-flip-key="mediaKey(item)"
         :style="landStyle(index)"
         :aria-label="`${item.category || `${config.noun} ${item.id}`}，查看大图`"
         @click="openDetail(item.id, $event)"
@@ -691,11 +748,11 @@ onBeforeUnmount(() => {
     </div>
 
     <Transition name="media-modal">
-      <div v-if="uploadOpen" class="media-modal" role="dialog" aria-modal="true" :aria-label="`上传${config.noun}`" @click.self="closeUpload">
+      <div v-if="uploadOpen" ref="uploadBackdropRef" class="media-modal" role="dialog" aria-modal="true" :aria-label="`上传${config.noun}`" @click.self="closeUpload()">
         <div ref="uploadDialog" class="media-modal__card upload-card">
           <header class="media-modal__head">
             <h2>上传{{ config.noun }}</h2>
-            <button type="button" class="modal-close" aria-label="关闭" @click="closeUpload">×</button>
+            <button type="button" class="modal-close" aria-label="关闭" @click="closeUpload()">×</button>
           </header>
           <form class="upload-form" @submit.prevent="submitUpload">
             <button type="button" class="upload-picker" :class="{ 'is-compact': uploadItems.length }" data-autofocus @click="uploadInput?.click()">
@@ -748,7 +805,7 @@ onBeforeUnmount(() => {
             </p>
             <p v-if="uploadError" class="error-text" role="alert">{{ uploadError }}</p>
             <div class="modal-actions">
-              <button type="button" class="btn btn--ghost" :disabled="uploading" @click="closeUpload">取消</button>
+              <button type="button" class="btn btn--ghost" :disabled="uploading" @click="closeUpload()">取消</button>
               <button type="submit" class="btn btn--primary" :disabled="uploading">{{ uploading ? `上传中 ${uploadProgress.done}/${uploadProgress.total}…` : uploadItems.length ? `确认上传（${uploadItems.length} 张）` : '确认上传' }}</button>
             </div>
           </form>
@@ -824,78 +881,86 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .media-page {
-  padding-top: 30px;
+  padding-top: 8px;
+  padding-bottom: 16px;
 }
 
 .media-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding-bottom: 14px;
-  border-bottom: 2px solid var(--ink);
+  padding: 18px 22px;
+  margin-bottom: 18px;
+  border-radius: 20px;
+  background: var(--surface-card);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--shadow-raised);
 }
 
 .media-head h1 {
-  font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .media-head p {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
 .media-toolbar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 20px 0 24px;
+  margin: 0 0 20px;
 }
 
 .category-tabs {
   position: relative;
-  display: flex;
-  flex: 1;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 8px;
-  --tab-indicator-bg: var(--violet);
-  --tab-indicator-border: 2px solid var(--ink);
-  --tab-indicator-shadow: 2px 2px 0 var(--ink);
-  --tab-indicator-radius: 4px;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-card);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--shadow-orb);
+  --tab-indicator-bg: rgba(255, 255, 255, 0.14);
+  --tab-indicator-border: 1px solid rgba(255, 255, 255, 0.1);
+  --tab-indicator-shadow: inset 1px 1px 4px rgba(0, 0, 0, 0.45);
+  --tab-indicator-radius: 999px;
 }
 
 .category-tab {
-  min-height: 34px;
-  padding: 6px 13px;
-  border: 1.5px solid rgba(23, 19, 31, 0.32);
-  border-radius: 4px;
+  position: relative;
+  z-index: 1;
+  min-height: 32px;
+  padding: 5px 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: color 160ms ease;
 }
 
 @media (hover: hover) {
   .category-tab:hover {
-    border-color: var(--ink);
-    background: var(--surface);
+    color: var(--ink);
   }
 }
 
 .category-tab.is-active {
-  border: 2px solid var(--ink);
-  background: var(--violet);
-  color: #fff;
-  box-shadow: 2px 2px 0 var(--ink);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+  box-shadow: inset 1px 1px 4px rgba(0, 0, 0, 0.45);
 }
 
 .category-tabs.has-sliding-tabs .category-tab.is-active {
-  border-width: 1.5px;
   border-color: transparent;
   background: transparent;
   box-shadow: none;
@@ -903,20 +968,20 @@ onBeforeUnmount(() => {
 
 .media-total {
   flex: none;
-  padding-top: 9px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow: var(--shadow-inset-sm);
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .media-toolbar__meta {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 12px;
-}
-
-.media-toolbar__meta .media-total {
-  padding-top: 0;
+  gap: 10px;
 }
 
 .sort-select {
@@ -927,15 +992,20 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--paper-2);
+  min-height: 36px;
+  padding: 5px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: var(--surface-card);
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 700;
-  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: var(--shadow-orb);
+}
+
+.sort-btn:hover {
+  border-color: rgba(216, 191, 140, 0.45);
+  color: var(--gold-bright);
 }
 
 .sort-btn__caret {
@@ -948,15 +1018,15 @@ onBeforeUnmount(() => {
 
 .sort-menu {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   right: 0;
   z-index: 20;
-  min-width: 96px;
-  padding: 4px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--paper);
-  box-shadow: 4px 4px 0 var(--ink);
+  min-width: 112px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: #262627;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.64), var(--shadow-raised);
   transform-origin: top right;
 }
 
@@ -997,28 +1067,42 @@ onBeforeUnmount(() => {
   }
 }
 
+.sort-menu__highlight {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 180ms var(--motion-ease-morph), height 180ms ease, opacity 140ms ease;
+}
+
 .sort-menu__item {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
-  padding: 7px 10px;
+  padding: 7px 12px;
   border: 0;
-  border-radius: 2px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-2);
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 500;
   text-align: left;
 }
 
 @media (hover: hover) {
   .sort-menu__item:hover {
-    background: var(--paper-2);
+    color: var(--ink);
   }
 }
 
 .sort-menu__item.is-active {
-  background: var(--violet);
-  color: #fff;
+  background: rgba(216, 191, 140, 0.16);
+  color: var(--gold-bright);
 }
 
 .media-grid {
@@ -1037,28 +1121,30 @@ onBeforeUnmount(() => {
   margin: 0 0 18px;
   padding: 0;
   break-inside: avoid;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
   overflow: hidden;
-  background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raised);
   line-height: 0;
-  transition: transform var(--duration-sm) var(--ease-out-strong), box-shadow var(--duration-sm) var(--ease-out-strong);
+  transition: transform 240ms var(--motion-ease-morph), border-color 180ms ease, box-shadow 240ms ease;
 }
 
 .media-card:focus-visible {
-  transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 var(--ink);
+  transform: translateY(-4px);
+  border-color: rgba(216, 191, 140, 0.5);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.48), var(--shadow-raised);
 }
 
 @media (hover: hover) {
   .media-card:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 var(--ink);
+    transform: translateY(-4px);
+    border-color: rgba(216, 191, 140, 0.44);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.48), var(--shadow-raised);
   }
 
   .media-card:hover .media-card__thumb img {
-    transform: scale(1.025);
+    transform: scale(1.03);
   }
 }
 
@@ -1071,7 +1157,7 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   height: auto;
-  transition: transform 240ms var(--ease-out-strong);
+  transition: transform 340ms var(--motion-ease-morph);
 }
 
 .media-card__fallback {
@@ -1079,9 +1165,7 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 100%;
   aspect-ratio: 4 / 3;
-  background-color: var(--paper);
-  background-image: radial-gradient(circle, rgba(23, 19, 31, 0.1) 1px, transparent 1px);
-  background-size: 12px 12px;
+  background: var(--well);
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
@@ -1093,18 +1177,19 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 14px;
   margin-top: 28px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
 .media-modal {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 200;
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(23, 19, 31, 0.58);
+  background: rgba(12, 12, 13, 0.8);
+  backdrop-filter: blur(12px);
 }
 
 .media-modal__card {
@@ -1113,14 +1198,14 @@ onBeforeUnmount(() => {
   width: min(560px, 100%);
   max-height: 92vh;
   overflow-y: auto;
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: var(--paper-2);
-  box-shadow: 8px 8px 0 var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
+  background: var(--surface-card);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72), var(--shadow-raised);
 }
 
 .media-modal__card.detail-card {
-  width: min(820px, 100%);
+  width: min(880px, 100%);
 }
 
 .media-modal__head {
@@ -1128,24 +1213,28 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 1px dashed var(--line-dashed);
 }
 
 .media-modal__head h2 {
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 900;
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .modal-close {
-  width: 30px;
-  height: 30px;
-  border: 2px solid var(--ink);
-  border-radius: 3px;
-  background: var(--paper-2);
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  background: var(--ground);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-orb);
   font-size: 17px;
-  font-weight: 800;
   line-height: 1;
+}
+
+.modal-close:hover {
+  color: var(--gold-bright);
 }
 
 .upload-form {
@@ -1159,25 +1248,24 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   width: 100%;
-  min-height: 220px;
-  padding: 0;
-  border: 2px dashed var(--ink);
-  border-radius: 4px;
+  min-height: 200px;
+  padding: 16px;
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  border-radius: 16px;
   overflow: hidden;
-  background-color: var(--paper);
-  background-image: radial-gradient(circle, rgba(23, 19, 31, 0.08) 1px, transparent 1px);
-  background-size: 12px 12px;
-  transition: min-height 320ms var(--ease), background-color 0.14s;
+  background: rgba(27, 27, 28, 0.56);
+  transition: min-height 320ms var(--ease), border-color 160ms ease, background-color 160ms ease;
 }
 
 @media (hover: hover) {
   .upload-picker:hover {
-    background-color: #fff;
+    border-color: var(--gold);
+    background: rgba(216, 191, 140, 0.06);
   }
 }
 
 .upload-picker.is-compact {
-  min-height: 104px;
+  min-height: 100px;
 }
 
 .upload-grid {
@@ -1241,33 +1329,33 @@ onBeforeUnmount(() => {
 .upload-item {
   position: relative;
   min-width: 0;
-  padding: 5px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--paper-2);
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: var(--well);
 }
 
 .upload-item img {
   display: block;
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 2px;
+  border-radius: 8px;
   object-fit: cover;
 }
 
 .upload-item__remove {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 4px;
+  right: 4px;
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
-  border: 2px solid var(--ink);
-  border-radius: 3px;
-  background: var(--paper-2);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: rgba(20, 20, 22, 0.88);
+  color: #ffffff;
   font-size: 13px;
-  font-weight: 800;
   line-height: 1;
 }
 
@@ -1285,7 +1373,7 @@ onBeforeUnmount(() => {
   display: block;
   font-size: 10px;
   line-height: 1.3;
-  color: #b42318;
+  color: var(--pink);
 }
 
 .upload-picker span {
@@ -1296,10 +1384,11 @@ onBeforeUnmount(() => {
 
 .upload-picker strong {
   font-size: 14px;
+  color: var(--ink);
 }
 
 .upload-picker small {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 
@@ -1317,27 +1406,26 @@ onBeforeUnmount(() => {
 
 .category-suggest__item {
   min-height: 28px;
-  padding: 4px 10px;
-  border: 1.5px solid rgba(23, 19, 31, 0.32);
-  border-radius: 4px;
-  background: var(--paper);
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: var(--ground);
   color: var(--ink-2);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 @media (hover: hover) {
   .category-suggest__item:hover {
-    border-color: var(--ink);
-    background: var(--violet);
-    color: #fff;
+    border-color: var(--gold);
+    color: var(--gold-bright);
   }
 }
 
 .category-suggest__item.is-active {
-  border-color: var(--ink);
-  background: var(--violet);
-  color: #fff;
+  border-color: var(--gold);
+  background: rgba(216, 191, 140, 0.16);
+  color: var(--gold-bright);
 }
 
 .modal-actions {
@@ -1349,29 +1437,25 @@ onBeforeUnmount(() => {
 
 .detail-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(220px, 0.65fr);
-  gap: 22px;
-  padding: 22px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(240px, 0.6fr);
+  gap: 0;
 }
 
 .detail-image {
   display: grid;
   place-items: center;
   min-width: 0;
-  min-height: 280px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  overflow: hidden;
-  background-color: var(--paper);
-  background-image: radial-gradient(circle, rgba(23, 19, 31, 0.08) 1px, transparent 1px);
-  background-size: 12px 12px;
+  min-height: 360px;
+  padding: 20px;
+  background: var(--well-deep);
   touch-action: none;
   user-select: none;
 }
 
 .detail-image img {
   width: 100%;
-  max-height: 62vh;
+  max-height: 68vh;
+  border-radius: 12px;
   object-fit: contain;
   -webkit-user-drag: none;
   user-select: none;
@@ -1394,14 +1478,16 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 18px;
+  gap: 16px;
   min-width: 0;
+  padding: 22px;
+  border-left: 1px dashed var(--line-dashed);
 }
 
 .detail-category {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   width: 100%;
 }
 
@@ -1418,7 +1504,7 @@ onBeforeUnmount(() => {
 .detail-like {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .like-btn {
@@ -1426,27 +1512,23 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 96px;
+  min-width: 104px;
   min-height: 38px;
-  padding: 6px 14px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--paper-2);
+  padding: 6px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: var(--ground);
   color: var(--ink);
   font-size: 13px;
-  font-weight: 800;
-  box-shadow: 3px 3px 0 var(--ink);
-  transition:
-    transform var(--duration-fast) var(--ease-out-strong),
-    box-shadow var(--duration-fast) var(--ease-out-strong),
-    background-color var(--duration-sm) var(--ease-out),
-    color var(--duration-sm) var(--ease-out);
+  font-weight: 500;
+  box-shadow: var(--shadow-orb);
+  transition: all 160ms ease;
 }
 
 @media (hover: hover) {
   .like-btn:hover:not(:disabled) {
-    transform: translate(-1px, -1px);
-    box-shadow: 4px 4px 0 var(--ink);
+    border-color: rgba(255, 143, 163, 0.55);
+    color: var(--pink);
   }
 }
 
@@ -1456,18 +1538,21 @@ onBeforeUnmount(() => {
 }
 
 .like-btn.is-liked {
-  background: var(--violet);
-  color: #fff;
+  border-color: rgba(255, 143, 163, 0.6);
+  background: rgba(255, 143, 163, 0.16);
+  color: var(--pink);
+  box-shadow: var(--shadow-inset-sm);
 }
 
 .like-btn__heart {
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1;
 }
 
 .detail-like__count {
-  font-size: 14px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 
 .uploader {
@@ -1476,7 +1561,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   width: 100%;
   padding-bottom: 14px;
-  border-bottom: 1.5px dashed rgba(23, 19, 31, 0.28);
+  border-bottom: 1px dashed var(--line-dashed);
 }
 
 .uploader > img,
@@ -1486,12 +1571,12 @@ onBeforeUnmount(() => {
   width: 40px;
   height: 40px;
   flex: none;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
+  border: 1.5px solid rgba(216, 191, 140, 0.6);
+  border-radius: 50%;
   object-fit: cover;
-  background: var(--violet);
-  color: #fff;
-  font-weight: 800;
+  background: var(--well);
+  color: var(--gold-bright);
+  font-weight: 600;
 }
 
 .uploader div {
@@ -1500,12 +1585,12 @@ onBeforeUnmount(() => {
 }
 
 .uploader small {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--muted);
 }
 
 .uploader strong {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .media-modal-enter-active {
@@ -1543,10 +1628,11 @@ onBeforeUnmount(() => {
 @media (max-width: 700px) {
   .media-head {
     align-items: flex-start;
+    padding: 16px;
   }
 
   .media-head h1 {
-    font-size: 28px;
+    font-size: 20px;
   }
 
   .media-toolbar {
@@ -1591,6 +1677,8 @@ onBeforeUnmount(() => {
 
   /* 移动端：上传者与点赞按钮合并到同一行，昵称过长时截断 */
   .detail-info {
+    border-left: 0;
+    border-top: 1px dashed var(--line-dashed);
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -1649,8 +1737,7 @@ onBeforeUnmount(() => {
     padding: 12px;
   }
 
-  .upload-form,
-  .detail-layout {
+  .upload-form {
     padding: 16px;
   }
 }

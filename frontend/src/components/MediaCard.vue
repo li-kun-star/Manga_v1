@@ -25,24 +25,25 @@ const label = computed(() => props.item.category || `${props.noun} ${props.item.
   margin: 0 0 18px;
   padding: 0;
   break-inside: avoid;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
   overflow: hidden;
-  background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raised);
   line-height: 0;
-  transition: transform var(--duration-sm) var(--ease-out-strong), box-shadow var(--duration-sm) var(--ease-out-strong);
+  transition: transform 240ms var(--motion-ease-morph), border-color 180ms ease, box-shadow 240ms ease;
 }
 
 .media-card:focus-visible {
-  transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 var(--violet);
+  transform: translateY(-4px);
+  border-color: rgba(216, 191, 140, 0.5);
 }
 
 @media (hover: hover) {
   .media-card:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 var(--violet);
+    transform: translateY(-4px);
+    border-color: rgba(216, 191, 140, 0.44);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.48), var(--shadow-raised);
   }
 }
 
@@ -57,15 +58,11 @@ const label = computed(() => props.item.category || `${props.noun} ${props.item.
   place-items: center;
   width: 100%;
   aspect-ratio: 4 / 3;
-  background:
-    radial-gradient(circle, rgba(23, 19, 31, 0.16) 1px, transparent 1px),
-    var(--paper-2);
-  background-size: 10px 10px;
-  font-family: var(--font-display);
-  font-size: 50px;
-  font-weight: 900;
+  background: var(--well);
+  font-size: 42px;
+  font-weight: 600;
   line-height: 1;
-  color: var(--ink);
+  color: var(--gold-bright);
 }
 
 @media (max-width: 760px) {

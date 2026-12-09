@@ -29,7 +29,7 @@ const immersive = computed(() => Boolean(route.meta.immersive))
 
 .app-main {
   flex: 1;
-  padding-top: 84px;
+  padding-top: calc(var(--header-h) + 12px);
 }
 
 .app-shell.is-immersive .app-main {

@@ -38,18 +38,18 @@ const initial = computed(() => (props.comic.title || '漫').slice(0, 1))
 .comic-card__cover {
   position: relative;
   aspect-ratio: 3 / 4;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
   overflow: hidden;
-  background: var(--paper-2);
-  box-shadow: 4px 4px 0 var(--ink);
-  transition: transform var(--duration-sm) var(--ease-out-strong), box-shadow var(--duration-sm) var(--ease-out-strong);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raised);
+  transition: transform 220ms var(--motion-ease-morph), border-color 180ms ease;
 }
 
 @media (hover: hover) {
   .comic-card:hover .comic-card__cover {
-    transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 var(--violet);
+    transform: translateY(-4px);
+    border-color: rgba(216, 191, 140, 0.45);
   }
 }
 
@@ -64,30 +64,27 @@ const initial = computed(() => (props.comic.title || '漫').slice(0, 1))
   place-items: center;
   width: 100%;
   height: 100%;
-  background:
-    radial-gradient(circle, rgba(23, 19, 31, 0.16) 1px, transparent 1px),
-    var(--paper-2);
-  background-size: 10px 10px;
+  background: var(--well);
 }
 
 .comic-card__fallback span {
-  font-family: var(--font-display);
-  font-size: 50px;
-  font-weight: 900;
-  color: var(--ink);
+  font-size: 44px;
+  font-weight: 600;
+  color: var(--gold-bright);
 }
 
 .comic-card__chip {
   position: absolute;
-  left: 7px;
-  bottom: 7px;
-  padding: 2px 7px;
-  border: 1.5px solid var(--ink);
-  border-radius: 2px;
-  background: var(--paper-2);
-  color: var(--ink);
+  left: 8px;
+  bottom: 8px;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(10px);
+  color: #ffffff;
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: 500;
 }
 
 .comic-card__body h3 {
@@ -96,16 +93,15 @@ const initial = computed(() => (props.comic.title || '漫').slice(0, 1))
   -webkit-line-clamp: 2;
   overflow: hidden;
   min-height: 2.7em;
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 800;
+  font-size: 14.5px;
+  font-weight: 600;
   line-height: 1.35;
   color: var(--ink);
 }
 
 .comic-card__body p {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;

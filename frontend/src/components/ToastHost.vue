@@ -39,7 +39,7 @@ watch(
 <style scoped>
 .toast-host {
   position: fixed;
-  z-index: 120;
+  z-index: 260;
   right: 24px;
   bottom: 28px;
   display: flex;
@@ -54,13 +54,14 @@ watch(
   gap: 10px;
   min-width: 200px;
   max-width: 360px;
-  padding: 12px 18px;
-  border-radius: 14px;
-  background: rgba(36, 26, 63, 0.94);
-  color: #fff;
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: rgba(28, 28, 30, 0.96);
+  border: 1px solid rgba(216, 191, 140, 0.36);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: 0 18px 38px -20px rgba(30, 12, 68, 0.8);
-  backdrop-filter: blur(8px);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), var(--shadow-orb);
+  backdrop-filter: blur(12px);
   pointer-events: auto;
 }
 
@@ -68,18 +69,19 @@ watch(
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--pink);
-  box-shadow: 0 0 0 4px rgba(255, 111, 174, 0.24);
+  background: var(--gold-bright);
+  box-shadow: 0 0 0 4px rgba(216, 191, 140, 0.22);
+  flex: none;
 }
 
 .toast.is-success .toast__mark {
-  background: #6ee7b7;
-  box-shadow: 0 0 0 4px rgba(110, 231, 183, 0.2);
+  background: var(--green-soft);
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.22);
 }
 
 .toast.is-error .toast__mark {
-  background: #ff7b72;
-  box-shadow: 0 0 0 4px rgba(255, 123, 114, 0.2);
+  background: var(--pink);
+  box-shadow: 0 0 0 4px rgba(255, 143, 163, 0.22);
 }
 
 .toast-enter-active {

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { toast } from '../composables/useToast'
+import { installRouterViewTransitions } from '../utils/viewTransition'
 
 const routes = [
   {
@@ -121,5 +122,7 @@ router.beforeEach(async (to) => {
 router.afterEach((to) => {
   document.title = to.meta.title || '漫域'
 })
+
+installRouterViewTransitions(router)
 
 export default router
